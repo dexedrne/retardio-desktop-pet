@@ -8,12 +8,13 @@ if LINUX and os.environ.get("DISPLAY"):
     os.environ["QT_QPA_PLATFORM"] = "xcb"
 
 from market import Market
+from preferences import Preferences
 from PySide6.QtCore import QEvent, QLockFile, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (QActionGroup, QColor, QCursor, QFont, QFontMetricsF, QGuiApplication,
                            QImage, QMouseEvent, QPainter, QPainterPath, QPen)
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
-VERSION = "1.1.0"  # keep the same as Version in RetardioPet.cs
+VERSION = "1.2.0"  # keep the same as Version in RetardioPet.cs
 LATEST = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest"
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 ASPECT, SIDE, TOP = 1, 50, 74
@@ -143,7 +144,7 @@ class Pet(QWidget):
         self.setWindowTitle("Retardio")
         # A Mac "tool" window always floats, which would make "Always on top" impossible to turn off.
         kind = Qt.Window if MAC else Qt.Tool
-        self.setWindowFlags(kind | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint)
+        self.setWindowFlags(kind | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | Qt.WindowDoesNotAcceptFocus)
         for a in (Qt.WA_TranslucentBackground, Qt.WA_ShowWithoutActivating, Qt.WA_MacAlwaysShowToolWindow):
             self.setAttribute(a)
         self.desk = Desktop()
@@ -172,6 +173,7 @@ class Pet(QWidget):
         self.last_dx = self.last_dy = 0.0; self.grab_at = None
         self.face, self.bubble, self.bits, self.ignoring, self.shaped = "open", "", [], None, None
         self.update_to, self.told = None, False
+        self.prefs = Preferences(self, live, IDLE, POKES, DROPS)
         self.build_menu(); self.choose_bro(self.color); self.resize_pet(SIZES["Medium"], first=True)
         self.clock = time.monotonic(); self.idle_at = 0.0
         self.timer = QTimer(self); self.timer.setTimerType(Qt.PreciseTimer); self.timer.timeout.connect(self.tick)
@@ -280,7 +282,7 @@ class Pet(QWidget):
         self.bubble, self.bubble_until = s, self.t + secs
 
     def chat(self):
-        s = random.choice(IDLE); self.say(s, 2.5 + len(s) * .06)
+        self.prefs.speak("Idle", 2.5)
 
     def watch(self):
         """Runs in the background: looks for a new version at start, then once a day."""
@@ -304,7 +306,9 @@ class Pet(QWidget):
         self.asleep = self.manual = False
         self.perform(2)
         self.happy_until = self.t + 1.8
-        self.say(random.choice(POKES), 2.2)
+        self.prefs.speak("Click", 2.2)
+        if not self.prefs.enabled["Hearts"]:
+            return
         for _ in range(6):
             self.emit("heart", random.randint(11, 19), SIDE + self.pet_w * random.random(),
                       TOP + self.pet_h * .3 * random.random(), random.randint(-25, 25), -random.randint(35, 65))
@@ -322,6 +326,7 @@ class Pet(QWidget):
         for clip, label in enumerate(("Wave", "Dance", "Cheer"), 2):
             actions.addAction(label).triggered.connect(lambda _, c=clip: self.perform(c))
         self.market = Market(self, m)
+        m.addAction("Phrases && behavior…").triggered.connect(self.prefs.edit)
         sizes = m.addMenu("Size"); g = QActionGroup(self)
         for name, h in SIZES.items():
             a = sizes.addAction(name); a.setCheckable(True); a.setChecked(name == "Medium"); g.addAction(a)
@@ -455,7 +460,7 @@ class Pet(QWidget):
                 if self.vy > 350:
                     self.land = 0.0
                     if self.vy > 1000:
-                        self.say(random.choice(DROPS), 1.8)
+                        self.prefs.speak("Landing", 1.8)
                 self.vy = -self.vy * .28 if self.vy > 700 else 0.0
                 self.vx = self.vx * .5 if self.vy else 0.0
             self.place()
@@ -470,7 +475,7 @@ class Pet(QWidget):
                 self.target = clamp(self.x_ + (random.random() - .5) * 900, self.min_x + SIDE, self.max_x - SIDE)
                 self.running = abs(self.target - self.x_) > 300
                 self.walking = abs(self.target - self.x_) > 40
-            elif self.wander and r > .83:
+            elif self.wander and self.prefs.enabled["Auto dances"] and r > .83:
                 self.perform(random.choice((3, 4)))
             elif r < .72:
                 self.chat()
@@ -517,13 +522,13 @@ class Pet(QWidget):
 
     def tick(self):
         now = time.monotonic(); dt = min(now - self.clock, .05); self.clock = now
-        if not self.manual and now > self.idle_at:
+        if not self.manual and self.prefs.enabled["Auto naps"] and now > self.idle_at:
             self.idle_at = now + 1; idle = self.desk.idle()
             if idle is not None:
                 if idle > NAP_AFTER and not self.asleep:
                     self.asleep, self.walking = True, False
                 elif idle <= NAP_AFTER and self.asleep:
-                    self.asleep = False; self.say("oh, you're back!", 2.5)
+                    self.asleep = False; self.prefs.speak("Wake", 2.5)
         if self.dragging and self.native_drag:
             self.move_drag(self.pointer(self.grab_at))
         self.step(dt)
@@ -540,7 +545,7 @@ class Pet(QWidget):
     def bubble_rect(self):
         """Centred over him, but never off the edge of the screen."""
         most = self.width() - SIDE - 32
-        b = QFontMetricsF(self.bubble_font()).boundingRect(QRectF(0, 0, most, 400), Qt.AlignCenter | Qt.TextWordWrap, self.bubble)
+        b = QFontMetricsF(self.bubble_font()).boundingRect(QRectF(0, 0, most, 400), Qt.AlignCenter | Qt.TextWordWrap | Qt.TextWrapAnywhere, self.bubble)
         w, h = math.ceil(b.width()) + 24, math.ceil(b.height()) + 11
         lo, hi = max(1, self.area.left() - self.x_), min(self.width() - 1, self.area.right() - self.x_) - w
         return QRectF(max(lo, min(hi, (self.width() - w) / 2)), max(1, TOP - h - 22), w, h)
@@ -566,7 +571,7 @@ class Pet(QWidget):
         if self.bubble:
             p.setFont(self.bubble_font()); r = self.bubble_rect()
             p.setPen(QPen(ink, 1.5)); p.setBrush(Qt.white); p.drawRoundedRect(r, 12, 12)
-            p.drawText(r.adjusted(11, 0, -11, 0), Qt.AlignCenter | Qt.TextWordWrap, self.bubble)
+            p.drawText(r.adjusted(11, 0, -11, 0), Qt.AlignCenter | Qt.TextWordWrap | Qt.TextWrapAnywhere, self.bubble)
 
 
 def selftest(app, shots):
@@ -618,6 +623,17 @@ def selftest(app, shots):
     mouse(QEvent.MouseButtonPress, body); mouse(QEvent.MouseButtonRelease, body, Qt.NoButton); run(.3); snap("2_poke")
     check("click pokes him", pet.face == "happy" and len(pet.bits) == 6 and bool(pet.bubble)); run(3)
     check("bubble and hearts clear", not pet.bubble and not pet.bits)
+    pet.prefs.lines["Click"] = ["test phrase"]
+    pet.prefs.enabled["Hearts"] = False
+    pet.poke()
+    check("custom phrase without hearts", pet.bubble == "test phrase" and not pet.bits)
+    run(4)
+    pet.prefs.enabled["Click"] = False
+    pet.poke()
+    check("muted click", not pet.bubble)
+    pet.prefs.lines["Click"] = POKES
+    pet.prefs.enabled["Click"] = pet.prefs.enabled["Hearts"] = True
+    run(4)
     x0 = pet.x_; pet.target, pet.walking = x0 + 200, True; run(1.2); snap("3_walk"); run(4)
     check("walks and stops", abs(pet.x_ - x0 - 200) < 1.5 and not pet.walking); pet.think_at = 1e9
     y0 = pet.y_; mouse(QEvent.MouseButtonPress, body)
@@ -673,10 +689,13 @@ def selftest(app, shots):
             hits = []; behind = QWidget(); behind.mousePressEvent = lambda e: hits.append(1)
             behind.setGeometry(pet.x() - 40, pet.y() - 40, pet.width() + 80, pet.height()); behind.show(); pump(.5)
             for where, want in ((corner, False), (body, True)):
+                had_focus = behind.isActiveWindow()
                 pet.happy_until = 0; hits.clear(); g = pet.mapToGlobal(where)
                 subprocess.run(["xdotool", "mousemove", str(g.x()), str(g.y()), "click", "1"], check=True, env=outside_env()); pump(.4)
                 check("real click pokes him" if want else "real click beside him reaches the window behind",
                       (pet.happy_until > 0) is want and bool(hits) is not want)
+                if want and had_focus:
+                    check("click preserves keyboard focus", behind.isActiveWindow())
     n0, pet.clock = pet.t, time.monotonic(); pet.timer.start(16); pump(2)
     check("runs live", pet.t - n0 > 1.5, f"({pet.t - n0:.2f}s in 2s)")
     print("ALL PASSED" if not fails else "FAILED: " + ", ".join(fails), flush=True)
@@ -691,7 +710,7 @@ def main():
     lock = QLockFile(os.path.join(tempfile.gettempdir(), f"retardio-pet-{user}.lock")); lock.setStaleLockTime(0)
     if not lock.tryLock(100):
         return 0  # he's already out
-    pet = Pet(); pet.show(); pet.say("gm cousin", 3)
+    pet = Pet(); pet.show(); pet.prefs.speak("Startup", 3)
     threading.Thread(target=pet.watch, daemon=True).start()
     return app.exec()
 

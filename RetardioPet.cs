@@ -24,7 +24,7 @@ partial class Pet : Window
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
 
-    public const string Version = "1.1.0";  // keep the same as VERSION in retardio_pet.py
+    public const string Version = "1.2.0";  // keep the same as VERSION in retardio_pet.py
     const string Latest = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest";
     const double Aspect = 1, Side = 50, Top_ = 74;
     [DllImport("model.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -106,7 +106,7 @@ partial class Pet : Window
         pic.LostMouseCapture += delegate { dragging = false; };
         pic.ContextMenu = Menu();
         SourceInitialized += delegate   // keep him out of alt-tab
-        { var hw = new WindowInteropHelper(this).Handle; SetWindowLong(hw, -20, GetWindowLong(hw, -20) | 0x80); };
+        { var hw = new WindowInteropHelper(this).Handle; SetWindowLong(hw, -20, GetWindowLong(hw, -20) | 0x80 | 0x08000000); /* Tool window, never activate on click */ };
     }
 
     Rect Area { get { return SystemParameters.WorkArea; } }
@@ -176,7 +176,7 @@ partial class Pet : Window
         text.Text = s; text.MaxWidth = Width - Side - 32; bubble.InvalidateMeasure(); bubble.Measure(new Size(400, 400)); bubble.Visibility = Visibility.Visible; bubbleUntil = t + secs;
         Canvas.SetTop(bubble, Math.Max(0, Top_ - bubble.DesiredSize.Height - 22)); PlaceBubble();
     }
-    void Chat() { string s = Pick(Idle); Say(s, 2.5 + s.Length * .06); }
+    void Chat() { Speak("Idle", 2.5); }
     void PlaceBubble()  // centred over him, but never off the edge of the screen
     {
         double w = bubble.DesiredSize.Width, lo = Math.Max(0, Area.Left - x), hi = Math.Min(Width, Area.Right - x) - w;
@@ -190,7 +190,8 @@ partial class Pet : Window
     }
     void Poke()
     {
-        Perform(2); happyUntil = t + 1.8; Say(Pick(Pokes), 2.2);
+        Perform(2); happyUntil = t + 1.8; Speak("Click", 2.2);
+        if (!enabled["Hearts"]) return;
         for (int i = 0; i < 6; i++) Emit("\u2665", Color.FromRgb(214, 30, 62), 13 + rnd.Next(10), Side + PetW * rnd.NextDouble(), Top_ + petH * .3 * rnd.NextDouble(), rnd.Next(-25, 26), -35 - rnd.Next(30));
     }
 
@@ -245,6 +246,9 @@ partial class Pet : Window
         }
         m.Items.Add(actions);
         m.Items.Add(CryptoMenu());
+        var prefs = new MenuItem { Header = "Phrases & behavior..." };
+        prefs.Click += delegate { EditPreferences(); };
+        m.Items.Add(prefs);
         m.Items.Add(size); m.Items.Add(w); m.Items.Add(z); m.Items.Add(top); m.Items.Add(new Separator()); m.Items.Add(q);
         return m;
     }
@@ -257,7 +261,7 @@ partial class Pet : Window
         {
             vy += 2600 * dt; x += vx * dt; y += vy * dt;
             if (x < MinX || x > MaxX) vx = -vx * .5;
-            if (y >= Floor) { y = Floor; if (vy > 350) { land = 0; if (vy > 1000) Say(Pick(Drops), 1.8); } vy = vy > 700 ? -vy * .28 : 0; vx *= .5; if (vy == 0) vx = 0; }
+            if (y >= Floor) { y = Floor; if (vy > 350) { land = 0; if (vy > 1000) Speak("Landing", 1.8); } vy = vy > 700 ? -vy * .28 : 0; vx *= .5; if (vy == 0) vx = 0; }
             Place();
         }
         else if (!dragging && y > Floor) { y = Floor; Place(); }
@@ -268,7 +272,7 @@ partial class Pet : Window
         {
             thinkAt = t + 5 + rnd.NextDouble() * 9; double r = rnd.NextDouble();
             if (wander && r < .55) { targetX = Math.Max(MinX + Side, Math.Min(MaxX - Side, x + (rnd.NextDouble() - .5) * 900)); running = Math.Abs(targetX - x) > 300; walking = Math.Abs(targetX - x) > 40; }
-            else if (wander && r > .83) Perform(rnd.Next(3, 5));
+            else if (wander && enabled["Auto dances"] && r > .83) Perform(rnd.Next(3, 5));
             else if (r < .72) Chat();
         }
         double hop = 0, tilt = Math.Sin(t * 1.1) * 1.3, sq = Math.Sin(t * 2.4) * .009;
@@ -302,10 +306,10 @@ partial class Pet : Window
     {
         double now = ((RenderingEventArgs)e).RenderingTime.TotalSeconds; if (last < 0) last = now;
         double dt = now - last; if (dt < .015) return; last = now;
-        if (!manualSleep)
+        if (!manualSleep && enabled["Auto naps"])
         {
             var l = new LII { cb = 8 }; GetLastInputInfo(ref l); bool idle = unchecked((uint)Environment.TickCount - l.t) > 180000;
-            if (idle && !asleep) { asleep = true; walking = false; } else if (!idle && asleep) { asleep = false; Say("oh, you're back!", 2.5); }
+            if (idle && !asleep) { asleep = true; walking = false; } else if (!idle && asleep) { asleep = false; Speak("Wake", 2.5); }
         }
         Step(Math.Min(dt, .05));
     }
@@ -320,6 +324,17 @@ partial class Pet : Window
     void Run(double secs) { for (double k = 0; k < secs; k += 1 / 60.0) Step(1 / 60.0); }
     void Shots(string d)
     {
+        LoadPreferences(false);
+        phrases["Click"] = new[] {"test phrase"};
+        enabled["Hearts"] = false;
+        Poke();
+        if (text.Text != "test phrase" || bits.Count != 0) throw new Exception("Custom click failed");
+        enabled["Click"] = false;
+        text.Text = "";
+        Poke();
+        if (text.Text != "") throw new Exception("Muted click failed");
+        LoadPreferences(false);
+        Run(4);
         var log = new List<string>(); thinkAt = 1e9; wander = false;
         Run(1); Shot(d + "\\1_idle.png");
         foreach (string row in Characters)
@@ -362,8 +377,8 @@ partial class Pet : Window
         bool mine; using (var one = new Mutex(true, "RetardioDesktopPet", out mine))
         {
             if (!mine) return;
-            var app = new Application(); var p = new Pet(230);
-            CompositionTarget.Rendering += p.Tick; p.Loaded += delegate { p.Say("gm cousin", 3); new Thread(p.Watch) { IsBackground = true }.Start(); };
+            var app = new Application(); var p = new Pet(230); p.LoadPreferences(true);
+            CompositionTarget.Rendering += p.Tick; p.Loaded += delegate { p.Speak("Startup", 3); new Thread(p.Watch) { IsBackground = true }.Start(); };
             app.Run(p);
         }
     }
