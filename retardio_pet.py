@@ -7,6 +7,7 @@ MAC, LINUX = sys.platform == "darwin", sys.platform.startswith("linux")
 if LINUX and os.environ.get("DISPLAY"):
     os.environ["QT_QPA_PLATFORM"] = "xcb"
 
+import playback
 from market import Market
 from preferences import Preferences
 from PySide6.QtCore import QEvent, QLockFile, QPointF, QRectF, Qt, QTimer
@@ -14,7 +15,7 @@ from PySide6.QtGui import (QActionGroup, QColor, QCursor, QFont, QFontMetricsF, 
                            QImage, QMouseEvent, QPainter, QPainterPath, QPen)
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
-VERSION = "1.2.1"  # keep the same as Version in RetardioPet.cs
+VERSION = "1.3.0"  # keep the same as Version in RetardioPet.cs
 LATEST = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest"
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 ASPECT, SIDE, TOP = 1, 50, 74
@@ -161,6 +162,7 @@ class Pet(QWidget):
         self.renderer.drawRig.restype = None
         self.pixels = ctypes.create_string_buffer(448 * 448 * 4)
         self.frame = QImage(self.pixels, 448, 448, QImage.Format_ARGB32)
+        self.playing = False
         self.clip = self.action = self.action_until = self.draw_at = 0
         self.running = False
         self.t = 0.0; self.vx = self.vy = 0.0; self.x_ = self.y_ = 0.0; self.pet_h = 0
@@ -366,6 +368,10 @@ class Pet(QWidget):
         self.action_until = self.t + {2: 5.3, 3: 7.95, 4: 9.3}[clip]
         self.think_at = max(self.think_at, self.action_until + 1)
 
+    @property
+    def music(self):
+        return self.playing and self.prefs.enabled["Dance to music"]
+
     def render_model(self, dt):
         turn = clamp((QCursor.pos().x() - self.x_ - self.width()/2) / 950, -.29, .29)
         if self.asleep:
@@ -379,7 +385,7 @@ class Pet(QWidget):
         elif self.walking:
             self.clip, turn = (8 if self.running else 1), .68 * self.face_to
         else:
-            self.clip = self.action if self.t < self.action_until else 0
+            self.clip = self.action if self.t < self.action_until else (3 if self.music else 0)
         blink = 4 if self.asleep else 0
         self.renderer.drawRig(self.pixels, self.clip, dt, turn, blink)
         self.draw_at = self.t
@@ -488,7 +494,9 @@ class Pet(QWidget):
         if self.update_to and not (self.told or self.asleep or self.dragging or self.bubble):
             self.told, self.walking, self.think_at = True, False, t + 14
             self.say("a new version of me is out! right-click me", 12)
-        if not (self.asleep or self.dragging or air) and t > self.think_at:
+        if self.music:
+            self.walking = False
+        elif not (self.asleep or self.dragging or air) and t > self.think_at:
             self.think_at = t + 5 + random.random() * 9; r = random.random()
             if self.wander and r < .55:
                 self.target = clamp(self.x_ + (random.random() - .5) * 900, self.min_x + SIDE, self.max_x - SIDE)
@@ -542,7 +550,7 @@ class Pet(QWidget):
     def tick(self):
         now = time.monotonic(); dt = min(now - self.clock, .05); self.clock = now
         if not self.manual and self.prefs.enabled["Auto naps"] and now > self.idle_at:
-            self.idle_at = now + 1; idle = self.desk.idle()
+            self.idle_at = now + 1; idle = 0 if self.music else self.desk.idle()
             if idle is not None:
                 if idle > NAP_AFTER and not self.asleep:
                     self.asleep, self.walking = True, False
@@ -639,6 +647,15 @@ def selftest(app, shots):
             check(color + " animation " + str(clip), pet.clip == clip and pet.frame != before)
             snap(color + str(clip))
     pet.action_until = 0
+    pet.prefs.enabled["Dance to music"] = pet.playing = pet.walking = True
+    run(.2)
+    check("music starts dancing while parked", pet.clip == 3 and not pet.walking)
+    pet.perform(2); run(.2)
+    check("manual wave overrides playback", pet.clip == 2)
+    pet.action_until = 0
+    pet.prefs.enabled["Dance to music"] = False; run(.2)
+    check("music toggle stops dance", pet.clip == 0)
+    pet.playing = False
     mouse(QEvent.MouseButtonPress, body); mouse(QEvent.MouseButtonRelease, body, Qt.NoButton); run(.3); snap("2_poke")
     check("click pokes him", pet.face == "happy" and len(pet.bits) == 6 and bool(pet.bubble)); run(3)
     check("bubble and hearts clear", not pet.bubble and not pet.bits)
@@ -747,6 +764,7 @@ def main():
         return 0  # he's already out
     pet = Pet(); pet.show(); pet.prefs.speak("Startup", 3)
     threading.Thread(target=pet.watch, daemon=True).start()
+    threading.Thread(target=playback.watch, args=(pet, outside_env()), daemon=True).start()
     return app.exec()
 
 

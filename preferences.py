@@ -1,5 +1,6 @@
 """Local speech and behavior settings for one desktop pet."""
 import random
+import sys
 
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout,
@@ -8,18 +9,22 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout
 
 
 class Preferences:
-    effects = ("Hearts", "Auto dances", "Auto naps")
+    effects = ("Hearts", "Auto dances", "Auto naps", "Dance to music")
 
     def __init__(self, pet, live, idle, pokes, drops):
         self.pet = pet
         self.defaults = {"Idle": idle, "Click": pokes, "Landing": drops,
                          "Startup": [pokes[0]], "Wake": ["oh, you're back!"]}
         self.enabled = dict.fromkeys((*self.defaults, *self.effects), True)
+        self.enabled["Dance to music"] = sys.platform != "darwin"
         self.lines = self.defaults.copy()
         if live:
             settings = QSettings("DesktopPets", pet.windowTitle())
             for key in self.enabled:
-                self.enabled[key] = settings.value("Enable/" + key, True, type=bool)
+                default = self.enabled[key]
+                if key == "Dance to music":
+                    default = default and self.enabled["Auto dances"]
+                self.enabled[key] = settings.value("Enable/" + key, default, type=bool)
             for key in self.lines:
                 if settings.contains("Lines/" + key):
                     self.lines[key] = settings.value("Lines/" + key, type=str).splitlines()
@@ -57,8 +62,8 @@ class Preferences:
         def reset():
             for key, box in editors.items():
                 box.setPlainText("\n".join(self.defaults[key]))
-            for check in checks.values():
-                check.setChecked(True)
+            for key, check in checks.items():
+                check.setChecked(key != "Dance to music" or sys.platform != "darwin")
 
         def save():
             lines = {}

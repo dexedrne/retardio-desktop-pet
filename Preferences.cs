@@ -13,16 +13,18 @@ partial class Pet
     };
     readonly Dictionary<string, string[]> phrases = new Dictionary<string, string[]>();
     readonly Dictionary<string, bool> enabled = new Dictionary<string, bool>();
-    readonly string[] effects = {"Hearts", "Auto dances", "Auto naps"};
+    readonly string[] effects = {"Hearts", "Auto dances", "Auto naps", "Dance to music"};
 
     void LoadPreferences(bool live)
     {
         foreach (string key in defaults.Keys.Concat(effects))
         {
-            enabled[key] = !live || !Equals(Registry.GetValue(SettingsKey, "Enable " + key, 1), 0);
+            int fallback = key == "Dance to music" && !enabled["Auto dances"] ? 0 : 1;
+            enabled[key] = !live || !Equals(Registry.GetValue(SettingsKey, "Enable " + key, fallback), 0);
             if (defaults.ContainsKey(key))
                 phrases[key] = (live ? Registry.GetValue(SettingsKey, "Lines " + key, null) as string[] : null) ?? defaults[key];
         }
+        Playback.Enabled = live && enabled["Dance to music"];
     }
 
     void Speak(string key, double seconds)

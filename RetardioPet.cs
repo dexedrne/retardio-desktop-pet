@@ -24,7 +24,7 @@ partial class Pet : Window
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
 
-    public const string Version = "1.2.1";  // keep the same as VERSION in retardio_pet.py
+    public const string Version = "1.3.0";  // keep the same as VERSION in retardio_pet.py
     const string Latest = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest";
     const double Aspect = 1, Side = 50, Top_ = 74;
     [DllImport("model.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -203,6 +203,9 @@ partial class Pet : Window
         thinkAt = Math.Max(thinkAt, actionUntil + 1);
     }
 
+    bool Music { get { return Playback.Enabled && Playback.Playing; } }
+    int IdleClip { get { return t < actionUntil ? action : Music ? 3 : 0; } }
+
     void DrawModel(int blink)
     {
         if (t - drawAt < (asleep ? .10 : .015)) return;
@@ -213,7 +216,7 @@ partial class Pet : Window
         else if (y < Floor - .5) clip = 6;
         else if (land < 1.6) clip = 7;
         else if (walking) { clip = running ? 8 : 1; turn = .68 * faceTo; }
-        else clip = t < actionUntil ? action : 0;
+        else clip = IdleClip;
         drawRig(pixels, clip, (float)(t - drawAt), (float)turn, asleep ? 4 : 0);
         frame.WritePixels(new Int32Rect(0, 0, 448, 448), pixels, 448 * 4, 0);
         drawAt = t;
@@ -353,7 +356,8 @@ partial class Pet : Window
 
         if (update != null && !told && !asleep && !dragging && bubble.Visibility != Visibility.Visible)
         { told = true; Say("a new version of me is out! right-click me", 12); thinkAt = t + 14; walking = false; }
-        if (!asleep && !dragging && !air && t > thinkAt)
+        if (Music) walking = false;
+        else if (!asleep && !dragging && !air && t > thinkAt)
         {
             thinkAt = t + 5 + rnd.NextDouble() * 9; double r = rnd.NextDouble();
             if (wander && r < .55) { targetX = Math.Max(MinX + Side, Math.Min(MaxX - Side, x + (rnd.NextDouble() - .5) * 900)); running = Math.Abs(targetX - x) > 300; walking = Math.Abs(targetX - x) > 40; }
@@ -393,7 +397,7 @@ partial class Pet : Window
         double dt = now - last; if (dt < .015) return; last = now;
         if (!manualSleep && enabled["Auto naps"])
         {
-            var l = new LII { cb = 8 }; GetLastInputInfo(ref l); bool idle = unchecked((uint)Environment.TickCount - l.t) > 180000;
+            var l = new LII { cb = 8 }; GetLastInputInfo(ref l); bool idle = !Music && unchecked((uint)Environment.TickCount - l.t) > 180000;
             if (idle && !asleep) { asleep = true; walking = false; } else if (!idle && asleep) { asleep = false; Speak("Wake", 2.5); }
         }
         Step(Math.Min(dt, .05));
@@ -421,6 +425,16 @@ partial class Pet : Window
         LoadPreferences(false);
         Run(4);
         var log = new List<string>(); thinkAt = 1e9; wander = false;
+        Playback.Enabled = Playback.Playing = true;
+        actionUntil = 0; walking = true; Run(.1);
+        if (IdleClip != 3 || walking) throw new Exception("Music dance failed");
+        Perform(2);
+        if (IdleClip != 2) throw new Exception("Wave must override music");
+        actionUntil = 0;
+        Playback.Enabled = false;
+        if (IdleClip != 0) throw new Exception("Music toggle failed");
+        Playback.Playing = false;
+        log.Add("music dance, wave and toggle: True");
         Rect primary = Area; double startX = x;
         displays.Add(primary);
         var left = new Rect(primary.Left - 1200, primary.Top - 720, 1200, 1920);
@@ -476,7 +490,7 @@ partial class Pet : Window
         {
             if (!mine) return;
             var app = new Application(); var p = new Pet(230); p.LoadPreferences(true);
-            CompositionTarget.Rendering += p.Tick; p.Loaded += delegate { p.Speak("Startup", 3); new Thread(p.Watch) { IsBackground = true }.Start(); };
+            CompositionTarget.Rendering += p.Tick; p.Loaded += delegate { p.Speak("Startup", 3); new Thread(Playback.Watch) { IsBackground = true }.Start(); new Thread(p.Watch) { IsBackground = true }.Start(); };
             app.Run(p);
         }
     }

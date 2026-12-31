@@ -7,7 +7,7 @@
   <a href="#linux-and-macos">Linux &amp; macOS setup</a> ·
   <a href="#controls">Controls</a> ·
   <a href="#prices-and-watchlists">Wallets &amp; prices</a> ·
-  <a href="RELEASE_NOTES.md">What's new in 1.2.1</a>
+  <a href="RELEASE_NOTES.md">What's new in 1.3.0</a>
 </p>
 
 <p align="center"><img src="docs/crew.gif" width="800" alt="Four animated 3D Retardios waving, dancing and cheering"></p>
@@ -47,6 +47,18 @@ Give **Idle**, **Click**, **Landing**, **Startup**, and **Wake** their own lines
 
 **Hearts**, **Auto dances**, and **Auto naps** have separate switches. Manual animations and naps still work. **Restore defaults** resets the whole panel when you save. Preferences stay on this computer.
 
+### Dance to music
+
+Play a song and give him a few seconds. He dances in place, even when parked. Pause playback and he settles down. You can still grab him, ask him to wave, or put him to sleep.
+
+Right-click → **Phrases & behavior** → **Dance to music**. This is separate from **Auto dances**, which controls random moves. If you previously disabled random dances, turn music mode on here.
+
+- **Linux** uses `playerctl` for media player status, with `pactl` as a fallback when no player reports a status.
+- **Windows** checks the default playback device's output level.
+- **macOS** starts with music mode off. Enable it to check Music and Spotify. macOS may ask for Automation permission.
+
+Detection runs locally and never uses the microphone. Videos or other sustained audio can trigger dancing too. The animation loops independently of the beat.
+
 ## Prices and watchlists
 
 Right-click the pet and open **Crypto**. Choose **BTC price**, **ETH price**, or **SOL price** for a USD quote now.
@@ -63,10 +75,10 @@ Right-click the pet and open **Crypto**. Choose **BTC price**, **ETH price**, or
 
 ## Run from source
 
-Clone the repository with GitHub CLI.
+[Download the source ZIP](https://github.com/dexedrne/retardio-desktop-pet/archive/refs/heads/main.zip) and extract it, or clone with Git.
 
 ```sh
-gh repo clone dexedrne/retardio-desktop-pet
+git clone https://github.com/dexedrne/retardio-desktop-pet.git
 cd retardio-desktop-pet
 ```
 
