@@ -1,0 +1,129 @@
+# Pushing a tag like v1.2.0 builds and tests the Mac and Linux versions, then publishes a release.
+name: build
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: .\build.ps1
+      - run: Compress-Archive -Path RetardioPet.exe,model.dll,sprites/LICENSE -DestinationPath RetardioPet-windows.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: RetardioPet-windows.zip, path: RetardioPet-windows.zip, if-no-files-found: error }
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, out: RetardioPet-mac.zip }
+          - { os: ubuntu-22.04, out: RetardioPet-linux-x64.tar.gz }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Version numbers match  # a mismatch would make him announce updates that don't exist
+        run: |
+          python - <<'EOF'
+          import os, re
+          v = re.search(r'^VERSION = "(.+?)"', open("retardio_pet.py", encoding="utf-8").read(), re.M)[1]
+          assert f'Version = "{v}"' in open("RetardioPet.cs", encoding="utf-8").read(), "RetardioPet.cs has another version"
+          ref = os.environ["GITHUB_REF"]
+          assert not ref.startswith("refs/tags/v") or ref == f"refs/tags/v{v}", "the tag has another version"
+          print("version", v)
+          EOF
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb openbox xdotool libegl-dev libgl-dev libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxss1 libdbus-1-3
+      - run: python -m pip install -q PySide6-Essentials==6.8.3 pyinstaller==6.11.1 pillow
+      - run: ./build-model.sh
+      - run: pyinstaller --noconfirm --log-level WARN retardio_pet.spec
+      - name: Package
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            codesign --verify --deep --strict dist/RetardioPet.app
+            ditto -c -k --keepParent dist/RetardioPet.app ${{ matrix.out }}
+          else
+            cp build/icon.png dist/RetardioPet.png
+            tar -czf ${{ matrix.out }} -C dist RetardioPet RetardioPet.png
+          fi
+          ls -l ${{ matrix.out }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.out }}", path: "${{ matrix.out }}", if-no-files-found: error }
+  # Tests the packaged download itself on a fresh machine, not the build folder.
+  test:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, out: RetardioPet-mac.zip }
+          - { os: macos-15-intel, out: RetardioPet-mac.zip }
+          - { os: ubuntu-22.04, out: RetardioPet-linux-x64.tar.gz }
+          - { os: ubuntu-24.04, out: RetardioPet-linux-x64.tar.gz }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ matrix.out }}" }
+      - name: Self-test
+        run: |
+          set -o pipefail
+          report() {  # always show the results, even if a step above stops early
+            code=$?
+            msg=$(cat log.txt install.txt 2>/dev/null | tr '\r' '\n' | grep -vE '^[# =O.-]*[0-9.]*%?$' | tail -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::notice title=selftest ${{ matrix.os }}::exit $code%0A$msg"
+          }
+          trap report EXIT
+          mkdir shots
+          if [ "$RUNNER_OS" = macOS ]; then
+            ditto -x -k ${{ matrix.out }} .
+            ./RetardioPet.app/Contents/MacOS/RetardioPet --selftest shots 2>&1 | tee log.txt || bad=1
+          else
+            sudo apt-get update -q && sudo apt-get install -yq xvfb openbox xdotool x11-utils libegl1 libxkbcommon-x11-0 libxss1 >/dev/null
+            tar -xzf ${{ matrix.out }}
+            xvfb-run -a -s "-screen 0 1600x900x24" sh -c 'openbox & sleep 1; ./RetardioPet --selftest shots' 2>&1 | tee log.txt || bad=1
+          fi
+          # The one-line installer: install, start for real, then uninstall.
+          python3 -c "import hashlib,sys; f=sys.argv[1]; print(hashlib.sha256(open(f,'rb').read()).hexdigest()+'  '+f)" ${{ matrix.out }} > SHA256SUMS
+          if [ "$RUNNER_OS" = macOS ]; then wrap=""; app=/Applications/RetardioPet.app; else wrap="xvfb-run -a"; app="$HOME/.local/share/retardio-desktop-pet/RetardioPet"; fi
+          export RETARDIO_BASE="file://$PWD"
+          {
+            $wrap sh -c 'cat install.sh | sh && sleep 8 && pgrep -x RetardioPet >/dev/null' && echo "PASS: installer installs and starts him" || { echo "FAIL: installer"; bad=1; }
+            if [ "$RUNNER_OS" = macOS ]; then xattr -r "$app" | grep -q quarantine && { echo "FAIL: quarantined"; bad=1; } || echo "PASS: no Gatekeeper quarantine"; fi
+            cat install.sh | sh -s -- --uninstall && [ ! -e "$app" ] && echo "PASS: uninstall" || { echo "FAIL: uninstall"; bad=1; }
+            echo "0000  ${{ matrix.out }}" > SHA256SUMS
+            if cat install.sh | sh || [ -e "$app" ]; then echo "FAIL: damaged download installed"; bad=1; else echo "PASS: damaged download refused"; fi
+          } > install.txt 2>&1
+          cat install.txt
+          exit ${bad:-0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.os }}", path: shots }
+  release:
+    needs: [windows, build, test]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "RetardioPet-*", merge-multiple: true, path: out }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && sha256sum * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          gh release create "$GITHUB_REF_NAME" out/* --title "Retardio Desktop Pet $GITHUB_REF_NAME" \
+            --notes-file RELEASE_NOTES.md

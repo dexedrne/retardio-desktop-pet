@@ -1,0 +1,9 @@
+build/
+dist/
+__pycache__/
+.venv/
+RetardioPet.exe
+model.so
+model.dll
+model.obj
+model.lib
