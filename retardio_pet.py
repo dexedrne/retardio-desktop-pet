@@ -15,7 +15,7 @@ from PySide6.QtGui import (QActionGroup, QColor, QCursor, QFont, QFontMetricsF, 
                            QImage, QMouseEvent, QPainter, QPainterPath, QPen)
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
-VERSION = "1.3.0"  # keep the same as Version in RetardioPet.cs
+VERSION = "1.4.0"  # keep the same as Version in RetardioPet.cs
 LATEST = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest"
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 ASPECT, SIDE, TOP = 1, 50, 74
@@ -160,6 +160,9 @@ class Pet(QWidget):
         self.renderer.bindRig.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
         self.renderer.drawRig.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_float, ctypes.c_float, ctypes.c_int]
         self.renderer.drawRig.restype = None
+        self.renderer.kickRig.argtypes = [ctypes.c_float, ctypes.c_float]
+        self.renderer.kickRig.restype = None
+        self.spoke_on_impact = False
         self.pixels = ctypes.create_string_buffer(448 * 448 * 4)
         self.frame = QImage(self.pixels, 448, 448, QImage.Format_ARGB32)
         self.playing = False
@@ -310,7 +313,7 @@ class Pet(QWidget):
             self.say("i couldn't open your browser", 4)
 
     def emit(self, kind, size, x, y, vx, vy):
-        self.bits.append([kind, size, x, y, vx, vy, 1.5])
+        self.bits.append([kind, size, x, y, vx, vy, .65 if kind == "★" else 1.5])
 
     def poke(self):
         self.asleep = self.manual = False
@@ -416,7 +419,8 @@ class Pet(QWidget):
             self.grab_at = pos if self.native_drag else e.globalPosition()
             self.dragging, self.moved, self.walking = True, False, False
             self.action_until = 0
-            self.last_dx = self.last_dy = 0.0
+            self.last_dx = self.last_dy = self.vx = self.vy = 0.0
+            self.renderer.kickRig(0, 0)
 
     def mouseMoveEvent(self, e):
         if not self.dragging:
@@ -434,9 +438,14 @@ class Pet(QWidget):
         self.screen_area = self.display_at(pos)
         self.x_, self.y_ = pos.x() - self.grab_offset.x(), pos.y() - self.grab_offset.y()
         now = time.monotonic()
-        self.speed = math.hypot(d.x(), d.y()) / max(.004, now - self.last_move)
+        dt = max(.0001, now - self.last_move)
+        keep = math.exp(-dt / .035)
+        prev_x, prev_y = self.last_dx, self.last_dy
+        self.last_dx = self.last_dx * keep + d.x() * (1 - keep) / min(.035, dt)
+        self.last_dy = self.last_dy * keep + d.y() * (1 - keep) / min(.035, dt)
+        if abs(self.last_dx - prev_x) + abs(self.last_dy - prev_y) > 120:
+            self.renderer.kickRig((self.last_dx - prev_x) * .00055, (self.last_dy - prev_y) * .00055)
         self.last_move = now
-        self.last_dx = self.last_dx * .6 + d.x() * .4; self.last_dy = self.last_dy * .6 + d.y() * .4
         self.place()
 
     def mouseReleaseEvent(self, e):
@@ -449,14 +458,36 @@ class Pet(QWidget):
             self.perch = None
             self.y_ = clamp(self.y_, self.area.top() - TOP, self.floor)
             self.place()
-            if LINUX and (time.monotonic() - self.last_move > .075 or self.speed < 950):
-                self.vx = self.vy = 0
-                self.perch = self.y_ + self.height()
-                self.a_wander.setChecked(False)
-                return
-            self.vx, self.vy = clamp(self.last_dx * 45, -1400, 1400), clamp(self.last_dy * 45, -1400, 900)
+            self.launch(time.monotonic() - self.last_move)
         else:
             self.poke()
+
+    def launch(self, pause):
+        self.spoke_on_impact = False
+        speed = math.hypot(self.last_dx, self.last_dy)
+        self.vx = self.vy = 0
+        if pause > .075 or speed < 850:
+            if LINUX:
+                self.perch = self.y_ + self.height()
+                self.a_wander.setChecked(False)
+            return
+        gain = min(1.55, 4400 / speed)
+        self.vx = self.last_dx * gain
+        self.vy = clamp(self.last_dy * gain, -2850, 3100)
+        # Give a sideways flick enough lift to clear the floor.
+        if abs(self.vy) < abs(self.vx) * .25:
+            self.vy = -max(650, abs(self.vx) * .32)
+        self.renderer.kickRig(self.vx * .001, self.vy * .001)
+
+    def impact(self, dx, dy):
+        self.renderer.kickRig(dx * .001, dy * .001)
+        if abs(dx) + abs(dy) > 2600:
+            for i in range(-2, 3):
+                self.emit("★", random.randint(16, 23), self.width()/2 + i*self.pet_w*.19,
+                          TOP + self.pet_h*.23, i*44, -155 + 25*abs(i))
+        if not self.spoke_on_impact and abs(dx) + abs(dy) > 1600:
+            self.spoke_on_impact = True
+            self.prefs.speak("Landing", 1.8)
 
     def contextMenuEvent(self, e):
         self.dragging = False; self.menu.popup(e.globalPos())
@@ -465,7 +496,7 @@ class Pet(QWidget):
     def step(self, dt):
         self.t += dt; t = self.t; fl = self.floor
         air = not self.dragging and self.y_ < fl - .5
-        if air or (not self.dragging and self.vy < 0):
+        if air or (not self.dragging and self.vy != 0):
             self.vy += 2600 * dt; self.x_ += self.vx * dt; self.y_ += self.vy * dt
             crossing = False
             if not self.min_x <= self.x_ <= self.max_x:
@@ -478,16 +509,22 @@ class Pet(QWidget):
                             self.screen_area = other
                             fl = self.floor
                         break
-                if not crossing:
-                    self.vx *= -.5
+                if not crossing and (self.vx < 0 if self.x_ < self.min_x else self.vx > 0):
+                    self.impact(-1.82 * self.vx, 0)
+                    self.vx *= -.82
+            ceiling = self.area.top() - TOP
+            if self.y_ < ceiling:
+                self.y_ = ceiling
+                if self.vy < 0:
+                    self.impact(0, -1.72 * self.vy)
+                    self.vy *= -.72
             if self.y_ >= fl:
                 self.y_ = fl
                 if self.vy > 350:
                     self.land = 0.0
-                    if self.vy > 1000:
-                        self.prefs.speak("Landing", 1.8)
-                self.vy = -self.vy * .28 if self.vy > 700 else 0.0
-                self.vx = self.vx * .5 if self.vy else 0.0
+                    self.impact(0, -1.55 * self.vy)
+                self.vy = -self.vy * .56 if self.vy > 600 else 0.0
+                self.vx = self.vx * .78 if self.vy else 0.0
             self.place(crossing and self.y_ < fl)
         elif not self.dragging and self.y_ > fl:
             self.y_ = fl; self.place()
@@ -513,8 +550,7 @@ class Pet(QWidget):
             if abs(d) < 1:
                 self.walking = False; self.think_at = t + 3 + random.random() * 5
         if self.dragging and self.moved:
-            tilt, sq = clamp(self.last_dx * 1.6, -16, 16) + math.sin(t * 9) * 2, .03
-            self.last_dx *= .93; self.last_dy *= .93
+            tilt, sq = clamp(self.last_dx * .025, -16, 16) + math.sin(t * 9) * 2, .03
         if self.land < 1.6:
             self.land += dt; sq -= .16 * math.exp(-self.land * 7) * math.cos(self.land * 22)
         if self.asleep:
@@ -587,9 +623,10 @@ class Pet(QWidget):
         ink = QColor(35, 38, 42)
         for kind, size, x, y, _vx, _vy, life in self.bits:
             p.setOpacity(clamp(life, 0, 1))
-            if kind == "z":
+            if kind in ("z", "★"):
                 f = QFont(self.font()); f.setPixelSize(size); f.setBold(True); p.setFont(f)
-                p.setPen(QColor(120, 150, 215)); p.drawText(QPointF(x, y + size), "z")
+                p.setPen(QColor(120, 150, 215) if kind == "z" else QColor(255, 185, 22))
+                p.drawText(QPointF(x, y + size), kind)
             else:
                 h = QPainterPath(QPointF(.5, .95))
                 h.cubicTo(-.35, .35, .15, -.2, .5, .25); h.cubicTo(.85, -.2, 1.35, .35, .5, .95)
@@ -705,6 +742,16 @@ def selftest(app, shots):
     run(.25)
     check("throw back across monitor seam", pet.area == real_area)
     pet.displays = [real_area]; pet.screen_area = real_area
+    pet.x_, pet.y_ = pet.max_x - 5, pet.floor
+    pet.last_dx, pet.last_dy = 3000, 0
+    pet.launch(0); pet.step(.016)
+    check("floor flick rebounds from wall", pet.vx < 0 and pet.vy < 0 and len(pet.bits) >= 5)
+    run(.12); snap("tumble")
+    pet.y_, pet.vy = pet.area.top() - TOP + 1, -2200
+    pet.step(.016)
+    check("ceiling rebounds", pet.vy > 0 and pet.y_ >= pet.area.top() - TOP)
+    run(5)
+    check("bounces settle", pet.y_ == pet.floor and pet.vx == pet.vy == 0)
     pet.y_, pet.vx = pet.floor - 300, -9000; run(4); check("hard throw stays on screen", pet.min_x <= pet.x_ <= pet.max_x)
     pump(.3); check("window really is where he is", abs(pet.pos().x() - pet.x_) <= 1 and abs(pet.pos().y() - pet.y_) <= 1, str(pet.pos().toTuple()))
     pet.a_nap.trigger(); run(3); snap("4_sleep"); check("nap", pet.asleep and pet.face == "closed"); pet.a_nap.trigger(); run(2)

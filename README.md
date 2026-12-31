@@ -7,7 +7,7 @@
   <a href="#linux-and-macos">Linux &amp; macOS setup</a> ·
   <a href="#controls">Controls</a> ·
   <a href="#prices-and-watchlists">Wallets &amp; prices</a> ·
-  <a href="RELEASE_NOTES.md">What's new in 1.3.0</a>
+  <a href="RELEASE_NOTES.md">What's new in 1.4.0</a>
 </p>
 
 <p align="center"><img src="docs/crew.gif" width="800" alt="Four animated 3D Retardios waving, dancing and cheering"></p>
@@ -26,7 +26,7 @@ Classic #85  ·  Blue Tears #268  ·  British Food #555  ·  Tuna #2214
 | --- | --- |
 | Say hi | Click for a wave, a reply, and six hearts. Your other app keeps keyboard focus. |
 | Move between monitors | Hold the left mouse button and drag across a shared edge. Pause before letting go. |
-| Throw him | Flick sideways and release. He can fly onto a neighboring monitor and bounce when he lands. |
+| Throw him | Shake him to swing his limbs, then flick and release. Fast throws send him tumbling across monitors. Hard impacts knock stars loose. Catch him midair to throw him again. |
 | Park him on Linux | Release gently to leave him in place. Right-click → **Wander around** to resume walking. |
 | Pick a move | Right-click → **Animations** → **Wave**, **Dance**, or **Cheer**. |
 | Make room | Right-click → **Size** to resize him or turn off **Always on top**. |

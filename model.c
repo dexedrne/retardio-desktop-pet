@@ -108,6 +108,75 @@ static int renderGL(U *out,const Vertex *v,const U *idx,const U *tex){
 }
 #endif
 
+// Angular impulses are in thousands of screen pixels per second. Keep the
+// secondary joint motion separate from the authored clips and their blending.
+static float roll,spin,limb[4],rate[4],bent[STRIDE];
+
+API void kickRig(float dx,float dy){
+    if(dx==0 && dy==0){
+        roll=spin=0;
+        for(int i=0;i<4;i++) limb[i]=rate[i]=0;
+        return;
+    }
+    // A diagonal flick should add to the spin, not cancel it out.
+    float vertical=dy<0?-dy:dy;
+    spin=high(-19,low(19,spin+3.8f*dx+2.1f*vertical*((dx==0?spin:dx)<0?-1:1)));
+    for(int i=0;i<4;i++){
+        float side=(i&1)?-1:1;
+        float kick=i<2 ? -5*dx+side*4*dy : -3*dx-side*3*dy;
+        rate[i]=high(-17,low(17,rate[i]+kick));
+    }
+}
+
+// Rotate each chain around its posed joint, including the child transforms.
+// The half-angle tangent gives an orthonormal rotation without a math library.
+static void swing(int bone,int count,float x,float z,float half,int axis){
+    float *p=bent+12*bone;
+    float u=p[axis]*x+p[axis+2]*z+p[axis+3];
+    float v=p[8]*x+p[10]*z+p[11];
+    float c=(1-half*half)/(1+half*half),s=2*half/(1+half*half);
+    for(int j=0;j<count;j++,p+=12){
+        for(int k=0;k<4;k++){
+            float a=p[axis+k],b=p[8+k];
+            p[axis+k]=a*c-b*s;
+            p[8+k]=a*s+b*c;
+        }
+        p[axis+3]+=u-u*c+v*s;
+        p[11]+=v-u*s-v*c;
+    }
+}
+
+static const float *ragdoll(float dt,int clip){
+    dt=low(dt,.05f);
+    if(clip==FALL){
+        roll+=spin*dt;
+        spin*=1-.42f*dt;
+        if(roll>3.141593f) roll-=6.283186f;
+        if(roll< -3.141593f) roll+=6.283186f;
+    }else{
+        spin=0;
+        roll*=1-12*dt;
+        if(roll*roll<.00001f) roll=0;
+    }
+    int active=0;
+    for(int i=0;i<4;i++){
+        float k=80+21*i;
+        rate[i]-=(k*limb[i]+7*rate[i])*dt;
+        limb[i]=high(-.78f,low(.78f,limb[i]+rate[i]*dt));
+        if(limb[i]*limb[i]+rate[i]*rate[i]>.00001f) active=1;
+    }
+    if(!active) return pose;
+    for(int i=0;i<STRIDE;i++) bent[i]=pose[i];
+    for(int i=0;i<2;i++){
+        float side=i?-1:1;
+        swing(13+8*i,3,side*.14f,1.05f,limb[i]*.52f,0);
+        swing(14+8*i,2,side*.23f,.84f,-limb[i]*.36f,4);
+        swing(1+4*i,4,side*.09f,.82f,limb[2+i]*.34f,0);
+        swing(2+4*i,3,side*.13f,.40f,-limb[2+i]*limb[2+i]*.65f,4);
+    }
+    return bent;
+}
+
 API int bindRig(const U *data, int bytes, int isYellow){
     rig=0;
     if(bytes<44 || !data[0] || data[0]>MAXV || data[1]>300000 || data[1]%3) return 0;
@@ -124,6 +193,7 @@ API int bindRig(const U *data, int bytes, int isYellow){
 #ifdef RETARDIO_GL
     refresh=1;
 #endif
+    kickRig(0,0);
     rig=data; last=-1; yaw=0; yellow=isYellow;
     return 1;
 }
@@ -191,7 +261,8 @@ API void drawRig(U *out,int clip,float dt,float turn,int blink){
         float target=m[i]+(next[i]-m[i])*(frame-(int)frame);
         pose[i]=startPose[i]+blend*(target-startPose[i]);
     }
-    yaw+=(turn-yaw)*low(1,dt*7);
+    const float *bones=ragdoll(dt,clip);
+    yaw+=(turn+spin*.025f-yaw)*low(1,dt*7);
     // Half-angle tangent gives a rotation without a math runtime.
     float cs=(1-yaw*yaw)/(1+yaw*yaw),sn=2*yaw/(1+yaw*yaw);
     float bottom=100,top=-100;
@@ -199,7 +270,7 @@ API void drawRig(U *out,int clip,float dt,float turn,int blink){
         float x=0,y=0,z=0;
         for(int j=0;j<4;j++){
             float w=v[i].w[j]; if(!w) continue;
-            const float *b=pose+12*v[i].joint[j];
+            const float *b=bones+12*v[i].joint[j];
             float X=v[i].x,Y=v[i].y,Z=v[i].z;
             x+=w*(b[0]*X+b[1]*Y+b[2]*Z+b[3]);
             y+=w*(b[4]*X+b[5]*Y+b[6]*Z+b[7]);
@@ -209,6 +280,26 @@ API void drawRig(U *out,int clip,float dt,float turn,int blink){
         bottom=low(bottom,z); top=high(top,z);
     }
     float scale=(N-10)/high(1.76f,top-bottom);
+    if(roll!=0){
+        // Rotate around the body centre, then fit the whole silhouette inside
+        // the same alpha-tested window, even with arms and legs fully extended.
+        float a=roll*.5f,b=a*a;
+        float s=a*(1-b*(.16666667f-b*(.00833333f-b*.00019841f)));
+        float c=1-b*(.5f-b*(.04166667f-b*(.00138889f-b*.00002480f)));
+        float cr=c*c-s*s,sr=2*s*c,mid=(top+bottom)*.5f;
+        // Blend back to foot anchoring as the landing pose settles upright.
+        float mix=low(1,roll*roll*12);
+        mid=bottom+(mid-bottom)*mix+(N*.5f-4)/scale*(1-mix);
+        float radius=0;
+        for(U i=0;i<rig[0];i++){
+            float x=screen[i].x,y=screen[i].y-mid;
+            screen[i].x=x*cr+y*sr;
+            screen[i].y=y*cr-x*sr;
+            radius=high(radius,high(high(screen[i].x,-screen[i].x),high(screen[i].y,-screen[i].y)));
+        }
+        if(mix==1) scale=low(scale,(N*.5f-5)/high(.01f,radius));
+        bottom=-(N*.5f-4)/scale;
+    }
     for(U i=0;i<rig[0];i++){
         screen[i].x=N*.5f+screen[i].x*scale;
         screen[i].y=N-4-(screen[i].y-bottom)*scale;

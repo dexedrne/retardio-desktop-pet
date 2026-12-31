@@ -1,5 +1,11 @@
 # Retardio Desktop Pet changes
 
+## 1.4.0 · Ragdoll throws
+
+Shake him, fling him off the floor or bank a shot off the ceiling. His arms and legs swing with the impact as he tumbles and bounces. Grab him midair for another throw, or pause before releasing for a gentle drop.
+
+Rebuild the native renderer with this update. On Windows, keep the matching `model.dll` beside the executable.
+
 ## 1.3.0 · Dance to music
 
 The pet dances in place during playback, even with wandering turned off. Open **Phrases & behavior** to toggle **Dance to music** independently of random dances. This uses local playback status or output levels and never opens the microphone.

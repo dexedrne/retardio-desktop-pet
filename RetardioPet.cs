@@ -24,11 +24,13 @@ partial class Pet : Window
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
 
-    public const string Version = "1.3.0";  // keep the same as VERSION in retardio_pet.py
+    public const string Version = "1.4.0";  // keep the same as VERSION in retardio_pet.py
     const string Latest = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest";
     const double Aspect = 1, Side = 50, Top_ = 74;
     [DllImport("model.dll", CallingConvention = CallingConvention.Cdecl)]
     static extern int bindRig(IntPtr data, int bytes, int isYellow);
+    [DllImport("model.dll", CallingConvention = CallingConvention.Cdecl)]
+    static extern void kickRig(float dx, float dy);
     [DllImport("model.dll", CallingConvention = CallingConvention.Cdecl)]
     static extern void drawRig([Out] byte[] pixels, int clip, float dt, float turn, int blink);
     readonly WriteableBitmap frame = new WriteableBitmap(448, 448, 96, 96, PixelFormats.Bgra32, null);
@@ -52,6 +54,8 @@ partial class Pet : Window
     double petH, x, y, vx, vy, t, last = -1;
     double blinkAt = 2, blinkT = -1, happyUntil, bubbleUntil, thinkAt = 5, land = 9, zAt, targetX;
     bool walking, dragging, moved, wander = true, asleep, manualSleep;
+    readonly Stopwatch dragClock = Stopwatch.StartNew();
+    bool spokeOnImpact;
     Point grab; double lastMove, lastDx, lastDy, faceTo = 1;
     static readonly string[] Pokes = { "gm cousin", "fist bump", "nice!", "love u cousin", "we ride" };
     static readonly string[] Idle = Lines("quotes.txt");
@@ -237,7 +241,7 @@ partial class Pet : Window
     }
     void Emit(string s, Color c, double size, double px, double py, double dx, double dy)
     {
-        var b = new Bit { x = px, y = py, vx = dx, vy = dy, life = 1.5 };
+        var b = new Bit { x = px, y = py, vx = dx, vy = dy, life = s == "\u2605" ? .65 : 1.5 };
         b.el = new TextBlock { Text = s, FontSize = size, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(c), IsHitTestVisible = false, FontFamily = new FontFamily("Segoe UI Symbol") };
         root.Children.Add(b.el); bits.Add(b); Canvas.SetLeft(b.el, px); Canvas.SetTop(b.el, py);
     }
@@ -254,7 +258,9 @@ partial class Pet : Window
         Point p = Pointer();
         grab = new Point(p.X - x, p.Y - y);
         actionUntil = 0; moved = walking = false; lastDx = lastDy = 0;
+        lastMove = dragClock.Elapsed.TotalSeconds;
         dragging = pic.CaptureMouse();
+        if (dragging) { kickRig(0, 0); vx = vy = 0; }
     }
 
     void Drag(object s, MouseEventArgs e)
@@ -268,7 +274,14 @@ partial class Pet : Window
         if (Math.Abs(dx) + Math.Abs(dy) < (moved ? .01 : 5)) return;
         Area = DisplayAt(p);
         moved = true; asleep = manualSleep = false; x += dx; y += dy;
-        lastMove = t; lastDx = lastDx * .6 + dx * .4; lastDy = lastDy * .6 + dy * .4;
+        double now = dragClock.Elapsed.TotalSeconds;
+        double dt = Math.Max(.0001, now - lastMove), keep = Math.Exp(-dt / .035);
+        double prevX = lastDx, prevY = lastDy;
+        lastDx = lastDx * keep + dx * (1 - keep) / Math.Min(.035, dt);
+        lastDy = lastDy * keep + dy * (1 - keep) / Math.Min(.035, dt);
+        if (Math.Abs(lastDx-prevX) + Math.Abs(lastDy-prevY) > 120)
+            kickRig((float)((lastDx-prevX)*.00055), (float)((lastDy-prevY)*.00055));
+        lastMove = now;
         Place();
     }
 
@@ -280,9 +293,37 @@ partial class Pet : Window
         if (!moved) { Poke(); return; }
         y = Math.Max(Area.Top - Top_, Math.Min(Floor, y));
         Place();
-        if (t - lastMove > .075) lastDx = lastDy = 0;
-        vx = Math.Max(-1400, Math.Min(1400, lastDx * 45));
-        vy = Math.Max(-1400, Math.Min(900, lastDy * 45));
+        Launch(dragClock.Elapsed.TotalSeconds - lastMove);
+    }
+
+    void Launch(double pause)
+    {
+        spokeOnImpact = false;
+        double speed = Math.Sqrt(lastDx * lastDx + lastDy * lastDy);
+        vx = vy = 0;
+        if (pause > .075 || speed < 850) return;
+        double gain = Math.Min(1.55, 4400 / speed);
+        vx = lastDx * gain;
+        vy = Math.Max(-2850, Math.Min(3100, lastDy * gain));
+        // Give a sideways flick enough lift to clear the floor.
+        if (Math.Abs(vy) < Math.Abs(vx) * .25) vy = -Math.Max(650, Math.Abs(vx) * .32);
+        kickRig((float)(vx * .001), (float)(vy * .001));
+    }
+
+    void Impact(double dx, double dy)
+    {
+        kickRig((float)(dx * .001), (float)(dy * .001));
+        if (Math.Abs(dx) + Math.Abs(dy) > 2600)
+        {
+            for (int i = -2; i <= 2; i++)
+                Emit("\u2605", Color.FromRgb(255, 185, 22), 16 + rnd.Next(8),
+                    Width / 2 + i * PetW * .19, Top_ + petH * .23, i * 44, -155 + 25 * Math.Abs(i));
+        }
+        if (!spokeOnImpact && Math.Abs(dx) + Math.Abs(dy) > 1600)
+        {
+            spokeOnImpact = true;
+            Speak("Landing", 1.8);
+        }
     }
 
     ContextMenu Menu()
@@ -332,7 +373,7 @@ partial class Pet : Window
     {
         t += dt;
         bool air = !dragging && y < Floor - .5;
-        if (air || (!dragging && vy < 0))
+        if (air || (!dragging && vy != 0))
         {
             vy += 2600 * dt; x += vx * dt; y += vy * dt;
             bool crossing = false;
@@ -347,9 +388,21 @@ partial class Pet : Window
                     if (other.Contains(x + Width / 2, mid)) Area = other;
                     break;
                 }
-                if (!crossing) vx = -vx * .5;
+                if (!crossing && (x < MinX ? vx < 0 : vx > 0)) { Impact(-1.82 * vx, 0); vx *= -.82; }
             }
-            if (y >= Floor) { y = Floor; if (vy > 350) { land = 0; if (vy > 1000) Speak("Landing", 1.8); } vy = vy > 700 ? -vy * .28 : 0; vx *= .5; if (vy == 0) vx = 0; }
+            double ceiling = Area.Top - Top_;
+            if (y < ceiling)
+            {
+                y = ceiling;
+                if (vy < 0) { Impact(0, -1.72 * vy); vy *= -.72; }
+            }
+            if (y >= Floor)
+            {
+                y = Floor;
+                if (vy > 350) { land = 0; Impact(0, -1.55 * vy); }
+                vy = vy > 600 ? -vy * .56 : 0;
+                vx = vy == 0 ? 0 : vx * .78;
+            }
             Place(crossing && y < Floor);
         }
         else if (!dragging && y > Floor) { y = Floor; Place(); }
@@ -370,7 +423,7 @@ partial class Pet : Window
             double d = targetX - x; faceTo = d > 0 ? 1 : -1; x += Math.Sign(d) * Math.Min(Math.Abs(d), (running ? 240 : 105) * dt); Place();
             if (Math.Abs(d) < 1) { walking = false; thinkAt = t + 3 + rnd.NextDouble() * 5; }
         }
-        if (dragging && moved) { tilt = Math.Max(-16, Math.Min(16, lastDx * 1.6)) + Math.Sin(t * 9) * 2; sq = .03; lastDx *= .93; lastDy *= .93; }
+        if (dragging && moved) { tilt = Math.Max(-16, Math.Min(16, lastDx * .025)) + Math.Sin(t * 9) * 2; sq = .03; }
         if (land < 1.6) { land += dt; sq -= .16 * Math.Exp(-land * 7) * Math.Cos(land * 22); }
         if (asleep) { tilt = 5 + Math.Sin(t * .9); sq = Math.Sin(t * 1.4) * .016; }
         squash.ScaleY = 1 + sq; squash.ScaleX = 1 - sq * .7;
@@ -446,7 +499,18 @@ partial class Pet : Window
         if (y != left.Bottom - Height) throw new Exception("Wrong landing display");
         x = MaxX; y = primary.Top; vx = 1000; Run(.25);
         if (Area != primary) throw new Exception("Throw across seam failed");
-        displays.Clear(); x = startX; Resize(230);
+        displays.Clear(); x = MaxX - 5; y = Floor;
+        lastDx = 3000; lastDy = 0; Launch(0); Step(.016);
+        if (vx >= 0 || vy >= 0 || bits.Count < 5) throw new Exception("Floor flick or wall rebound failed");
+        Run(.12); Shot(d + "\\tumble.png");
+        y = Area.Top - Top_ + 1; vy = -2200; Step(.016);
+        if (vy <= 0 || y < Area.Top - Top_) throw new Exception("Ceiling bounce failed");
+        Run(5);
+        if (y != Floor || vx != 0 || vy != 0) throw new Exception("Throw did not settle");
+        Launch(.2);
+        if (vx != 0 || vy != 0) throw new Exception("Paused drag launched");
+        log.Add("floor flick, wall, ceiling and recovery: True");
+        x = startX; Resize(230);
         log.Add("multi-monitor drag, landing and throw: True");
         Run(1); Shot(d + "\\1_idle.png");
         foreach (string row in Characters)
