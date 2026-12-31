@@ -1,29 +1,51 @@
-# Retardio Desktop Pet
+<h1 align="center">Retardio Desktop Pet</h1>
 
-A 3D desktop companion with four characters. **Classic #85** appears on the left at launch. Right-click **Retardio** to switch to **Blue Tears #268**, **British Food #555**, or **Tuna #2214**.
+<p align="center"><strong>Four characters · Nine animations each · Windows, Linux &amp; macOS</strong></p>
 
-![The four Retardios waving, cheering and dancing](docs/crew.gif)
+<p align="center">
+  <a href="#windows-x64">Windows setup</a> ·
+  <a href="#linux-and-macos">Linux &amp; macOS setup</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="#prices-and-watchlists">Wallets &amp; prices</a> ·
+  <a href="RELEASE_NOTES.md">What's new in 1.2.1</a>
+</p>
 
-This is a separate app from [Radbro Desktop Pet](https://github.com/dexedrne/radbro-desktop-pet). You can run one of each together. They have independent character, size, movement and sleep controls.
+<p align="center"><img src="docs/crew.gif" width="800" alt="Four animated 3D Retardios waving, dancing and cheering"></p>
 
-[Prices and watchlists](#prices-and-watchlists) · [Windows setup](#windows-x64) · [Linux and macOS setup](#linux-and-macos) · [Hyprland tips](#wayland-and-hyprland) · [Release notes](RELEASE_NOTES.md)
+**“gm cousin”** — Classic #85 is the first one you'll meet. Give him a click and he'll wave back. Grab him mid-dance and fling him onto your other monitor. He can also keep an eye on a public wallet while you work.
 
-## Play with Retardio
+You can run him alongside [Radbro Desktop Pet](https://github.com/dexedrne/radbro-desktop-pet). Each app has its own phrases, watchlist, and controls.
 
-| What you want | What to do |
+**Right-click → Retardio** to swap characters instantly.
+
+Classic #85  ·  Blue Tears #268  ·  British Food #555  ·  Tuna #2214
+
+## Controls
+
+| Try this | How it works |
 | --- | --- |
-| Say hi | Click him for a wave, a reply, and six hearts. |
-| Pick him up | Hold the left mouse button and drag across the shared edge between monitors. Pause briefly before releasing to avoid a throw. |
-| Throw him | Flick and release. He falls, bounces, and lands. |
-| Park him on Linux | Drag to a spot on either monitor, pause, then release. This turns off wandering. |
-| Let him roam again | Right-click → **Wander around**. He walks short distances and runs longer ones. |
+| Say hi | Click for a wave, a reply, and six hearts. Your other app keeps keyboard focus. |
+| Move between monitors | Hold the left mouse button and drag across a shared edge. Pause before letting go. |
+| Throw him | Flick sideways and release. He can fly onto a neighboring monitor and bounce when he lands. |
+| Park him on Linux | Release gently to leave him in place. Right-click → **Wander around** to resume walking. |
 | Pick a move | Right-click → **Animations** → **Wave**, **Dance**, or **Cheer**. |
-| Resize him | Right-click → **Size** → **Small**, **Medium**, or **Large**. |
-| Put him to sleep | Right-click → **Take a nap**. Click him to wake him up. |
-| Change window behavior | Right-click → **Always on top**. |
-| Close the app | Right-click → **Bye (quit)**. |
+| Make room | Right-click → **Size** to resize him or turn off **Always on top**. |
+| Take a break | Right-click → **Take a nap**. Click to wake him or choose **Bye (quit)** to close the app. |
 
-On Windows and macOS, letting go drops Retardio to the bottom of the monitor under your pointer. On Linux, a gentle release leaves him where you put him.
+On Windows and macOS, he drops to the bottom of the display under your pointer. On Hyprland, see the [window rule](#wayland-and-hyprland) for a transparent background and uninterrupted typing.
+
+## Make him yours
+
+Open **Phrases & behavior** with a right-click. Try adding these two lines under **Landing**, then hit **Save** and give him a good toss.
+
+```text
+i was using that monitor
+again
+```
+
+Give **Idle**, **Click**, **Landing**, **Startup**, and **Wake** their own lines. Each line can be up to 60 characters. A blank list stays silent. Switch a category off to mute it and keep your writing.
+
+**Hearts**, **Auto dances**, and **Auto naps** have separate switches. Manual animations and naps still work. **Restore defaults** resets the whole panel when you save. Preferences stay on this computer.
 
 ## Prices and watchlists
 
@@ -34,7 +56,8 @@ Right-click the pet and open **Crypto**. Choose **BTC price**, **ETH price**, or
 - **Track token** accepts an Ethereum contract or Solana mint address. The pet shows the USD price from the matching DEX Screener pool with the most reported liquidity.
 - **Watching** lists saved addresses in abbreviated form. Select one to **Check now** or **Remove** it. A new address is saved after its first successful lookup.
 
-Settings are local to each pet and computer. Prices and balances can appear on your screen. Choose **Only when asked** to stop automatic lookups. Never enter a private key or recovery phrase.
+> **Privacy**
+> Settings are local to each pet and computer. Prices and balances can appear on your screen. Choose **Only when asked** to stop automatic lookups. Never enter a private key or recovery phrase.
 
 [Coinbase](https://docs.cdp.coinbase.com/coinbase-app/track-apis/prices) supplies spot prices. Lookups send the public address to the relevant provider, [PublicNode](https://ethereum-rpc.publicnode.com/) for Ethereum, [Solana RPC](https://solana.com/docs/rpc/http/getbalance) for Solana, [Blockstream](https://github.com/Blockstream/esplora/blob/master/API.md) for Bitcoin, or [DEX Screener](https://docs.dexscreener.com/api/reference) for tokens. The pets never connect to a wallet or sign transactions.
 
@@ -65,13 +88,13 @@ Keep **RetardioPet.exe** and **model.dll** in the same folder. After the first b
 Use Python 3.9–3.13 and a C compiler. On Linux, the build enables GPU rendering when `pkg-config` finds the OpenGL and EGL development files. Otherwise it builds the software renderer. On macOS, the build uses the Xcode command line tools.
 
 ```sh
-./build-model.sh
+sh build-model.sh
 python3 -m venv .venv
 .venv/bin/python -m pip install PySide6-Essentials==6.8.3
 .venv/bin/python retardio_pet.py
 ```
 
-To launch again, run only the last command. If you see an error about a missing `model.so`, rerun `./build-model.sh` from the project folder.
+To launch again, run only the last command. If you see an error about a missing `model.so`, rerun `sh build-model.sh` from the project folder.
 
 ### Wayland and Hyprland
 
@@ -100,16 +123,12 @@ Run `hyprctl reload` to apply it.
 
 </details>
 
-## Make him yours
-
-Right-click the pet and choose **Phrases & behavior**. Edit **Idle**, **Click**, **Landing**, **Startup**, or **Wake**. Enter one phrase per line, up to 60 characters. Turn a category off to keep its lines for later. A blank list stays silent.
-
-Toggle **Hearts**, **Auto dances**, or **Auto naps** independently. You can still start an animation or take a nap from the menu. Choose **Save** to apply changes immediately. **Restore defaults** resets the whole panel once you save. Each app stores its own preferences on this computer.
-
-To silence scheduled price and wallet updates, choose **Crypto → Frequency → Only when asked**. For a custom build, [quotes.txt](quotes.txt) supplies the default idle lines.
+## Under the hood
 
 All four characters use [rigged 3D models](models/README.md) with nine animations each. The [renderer](model.c) blends between poses as Retardio moves. The [Windows app](RetardioPet.cs) and [Linux and macOS app](retardio_pet.py) share the same models.
 
 ## Credits
 
 Based on [Radbro Desktop Pet](https://github.com/dexedrne/radbro-desktop-pet), a fork of [Milady Desktop Pet by luwei9111](https://github.com/luwei9111/milady-desktop-pet). See the [included asset license](sprites/LICENSE). Linux and macOS use Qt through [PySide6](https://doc.qt.io/qtforpython-6/) under the LGPL.
+
+[Default idle phrases](quotes.txt) · [Character list](characters.txt) · [Project cover](docs/cover.png)

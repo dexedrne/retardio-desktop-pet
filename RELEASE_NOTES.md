@@ -1,20 +1,22 @@
-# Retardio Desktop Pet 1.2.1
+# Retardio Desktop Pet changes
+
+## 1.2.1 · Across monitors
 
 Drag Retardio between monitors, including screens above or to the left of your main display. Pause before letting go to drop him on the destination screen. A sideways fling can carry him across a shared edge.
 
-# Retardio Desktop Pet 1.2.0
+## 1.2.0
 
 Right-click **Phrases & behavior** to customize idle, click, landing, startup, and wake lines. Switch each group, hearts, automatic dances, and automatic naps on or off. Save changes locally or restore the defaults.
 
 The pet leaves keyboard focus with the app underneath so you can keep copying and pasting. On Hyprland, use the updated window rule in the README to keep the settings dialogs focusable.
 
-# Retardio Desktop Pet 1.1.0
+## 1.1.0
 
 Right-click **Crypto** to see the BTC, ETH, or SOL price in USD. Set **Frequency** to 1, 5, 15, 30, or 60 minutes or **Only when asked**. Automatic updates rotate through one item per bubble.
 
 Track a public wallet balance on Ethereum, Solana, or Bitcoin, or a token price on Ethereum or Solana. Each pet saves its watchlist locally. Public addresses go to the relevant data provider, and balances may appear on screen. Never enter a private key or seed phrase.
 
-# Retardio Desktop Pet 1.0.0
+## 1.0.0
 
 Classic #85, Blue Tears #268, British Food #555 and Tuna #2214 share nine 3D animations. Right-click **Retardio** to switch characters or **Animations** to wave, dance or cheer.
 
