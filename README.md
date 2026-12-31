@@ -13,7 +13,7 @@ This is a separate app from [Radbro Desktop Pet](https://github.com/dexedrne/rad
 | What you want | What to do |
 | --- | --- |
 | Say hi | Click him for a wave, a reply, and six hearts. |
-| Pick him up | Hold the left mouse button and drag. He hangs from your pointer. |
+| Pick him up | Hold the left mouse button and drag across the shared edge between monitors. Pause briefly before releasing to avoid a throw. |
 | Throw him | Flick and release. He falls, bounces, and lands. |
 | Park him on Linux | Drag to a spot on either monitor, pause, then release. This turns off wandering. |
 | Let him roam again | Right-click → **Wander around**. He walks short distances and runs longer ones. |
@@ -23,7 +23,7 @@ This is a separate app from [Radbro Desktop Pet](https://github.com/dexedrne/rad
 | Change window behavior | Right-click → **Always on top**. |
 | Close the app | Right-click → **Bye (quit)**. |
 
-On Windows and macOS, letting go drops Retardio to the bottom of the screen. On Linux, a gentle release leaves him where you put him.
+On Windows and macOS, letting go drops Retardio to the bottom of the monitor under your pointer. On Linux, a gentle release leaves him where you put him.
 
 ## Prices and watchlists
 

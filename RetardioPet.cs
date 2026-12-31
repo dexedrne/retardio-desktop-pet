@@ -24,7 +24,7 @@ partial class Pet : Window
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
 
-    public const string Version = "1.2.0";  // keep the same as VERSION in retardio_pet.py
+    public const string Version = "1.2.1";  // keep the same as VERSION in retardio_pet.py
     const string Latest = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest";
     const double Aspect = 1, Side = 50, Top_ = 74;
     [DllImport("model.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -52,7 +52,7 @@ partial class Pet : Window
     double petH, x, y, vx, vy, t, last = -1;
     double blinkAt = 2, blinkT = -1, happyUntil, bubbleUntil, thinkAt = 5, land = 9, zAt, targetX;
     bool walking, dragging, moved, wander = true, asleep, manualSleep;
-    Point grab; double lastDx, lastDy, faceTo = 1;
+    Point grab; double lastMove, lastDx, lastDy, faceTo = 1;
     static readonly string[] Pokes = { "gm cousin", "fist bump", "nice!", "love u cousin", "we ride" };
     static readonly string[] Idle = Lines("quotes.txt");
     static readonly string[] Drops = { "wheee", "oof", "do that again", "i'm ok!" };
@@ -101,6 +101,8 @@ partial class Pet : Window
         bubble.CornerRadius = new CornerRadius(12); bubble.Padding = new Thickness(11, 5, 11, 6); bubble.Visibility = Visibility.Hidden; bubble.IsHitTestVisible = false;
         root.Children.Add(pic); root.Children.Add(bubble); Content = root;
         pic.Source = frame; Resize(h);
+        Loaded += delegate { Microsoft.Win32.SystemEvents.DisplaySettingsChanged += Refit; };
+        Closed += delegate { Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= Refit; };
         pic.Cursor = Cursors.Hand;
         pic.MouseLeftButtonDown += Down; pic.MouseMove += Drag; pic.MouseLeftButtonUp += Up;
         pic.LostMouseCapture += delegate { dragging = false; };
@@ -109,7 +111,51 @@ partial class Pet : Window
         { var hw = new WindowInteropHelper(this).Handle; SetWindowLong(hw, -20, GetWindowLong(hw, -20) | 0x80 | 0x08000000); /* Tool window, never activate on click */ };
     }
 
-    Rect Area { get { return SystemParameters.WorkArea; } }
+    Rect Area = SystemParameters.WorkArea;
+    readonly List<Rect> displays = new List<Rect>();
+    Matrix fromPixels;
+
+    void ReadDisplays()
+    {
+        fromPixels = PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice;
+        displays.Clear();
+        foreach (var screen in System.Windows.Forms.Screen.AllScreens)
+        {
+            var r = screen.WorkingArea;
+            displays.Add(new Rect(fromPixels.Transform(new Point(r.Left, r.Top)),
+                                  fromPixels.Transform(new Point(r.Right, r.Bottom))));
+        }
+    }
+
+    Point Pointer()
+    {
+        var p = System.Windows.Forms.Cursor.Position;
+        return fromPixels.Transform(new Point(p.X, p.Y));
+    }
+
+    Rect DisplayAt(Point p)
+    {
+        // Include the taskbar and gaps by choosing the nearest usable rectangle.
+        Rect result = Area;
+        double best = double.MaxValue;
+        foreach (Rect r in displays)
+        {
+            double dx = Math.Max(0, Math.Max(r.Left - p.X, p.X - r.Right));
+            double dy = Math.Max(0, Math.Max(r.Top - p.Y, p.Y - r.Bottom));
+            if (dx * dx + dy * dy < best) { result = r; best = dx * dx + dy * dy; }
+        }
+        return result;
+    }
+
+    void Refit(object sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(new Action(delegate {
+            if (!IsLoaded || dragging) return;
+            ReadDisplays();
+            Area = DisplayAt(new Point(x + Width / 2, y + Height / 2));
+            walking = false; vx = vy = 0; y = Floor; Place();
+        }));
+    }
     double PetW { get { return petH * Aspect; } }
     double Floor { get { return Area.Bottom - Height; } }
     double MinX { get { return Area.Left - Side; } }
@@ -122,7 +168,11 @@ partial class Pet : Window
         Canvas.SetLeft(pic, Side); Canvas.SetTop(pic, Top_);
         x = first ? Area.Left + 60 : mid - Width / 2; y = Floor; vx = vy = 0; walking = false; Place();
     }
-    void Place() { x = Math.Max(MinX, Math.Min(MaxX, x)); Left = x; Top = y; }
+    void Place(bool crossing = false)
+    {
+        if (!dragging && !crossing) x = Math.Max(MinX, Math.Min(MaxX, x));
+        Left = x; Top = y;
+    }
     void LoadModel(string color)
     {
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(color + ".rig"))
@@ -195,19 +245,41 @@ partial class Pet : Window
         for (int i = 0; i < 6; i++) Emit("\u2665", Color.FromRgb(214, 30, 62), 13 + rnd.Next(10), Side + PetW * rnd.NextDouble(), Top_ + petH * .3 * rnd.NextDouble(), rnd.Next(-25, 26), -35 - rnd.Next(30));
     }
 
-    void Down(object s, MouseButtonEventArgs e) { actionUntil = 0; grab = e.GetPosition(this); dragging = true; moved = false; walking = false; lastDx = lastDy = 0; pic.CaptureMouse(); }
+    void Down(object s, MouseButtonEventArgs e)
+    {
+        ReadDisplays();
+        Point p = Pointer();
+        grab = new Point(p.X - x, p.Y - y);
+        actionUntil = 0; moved = walking = false; lastDx = lastDy = 0;
+        dragging = pic.CaptureMouse();
+    }
+
     void Drag(object s, MouseEventArgs e)
     {
-        if (!dragging) return;
-        var p = e.GetPosition(this); double dx = p.X - grab.X, dy = p.Y - grab.Y;
-        if (!moved && Math.Abs(dx) + Math.Abs(dy) < 5) return;
-        moved = true; asleep = manualSleep = false; x += dx; y += dy; lastDx = lastDx * .6 + dx * .4; lastDy = lastDy * .6 + dy * .4; Place();
+        if (dragging) MoveDrag(Pointer());
     }
+
+    void MoveDrag(Point p)
+    {
+        double dx = p.X - grab.X - x, dy = p.Y - grab.Y - y;
+        if (Math.Abs(dx) + Math.Abs(dy) < (moved ? .01 : 5)) return;
+        Area = DisplayAt(p);
+        moved = true; asleep = manualSleep = false; x += dx; y += dy;
+        lastMove = t; lastDx = lastDx * .6 + dx * .4; lastDy = lastDy * .6 + dy * .4;
+        Place();
+    }
+
     void Up(object s, MouseButtonEventArgs e)
     {
         if (!dragging) return;
+        MoveDrag(Pointer());
         dragging = false; pic.ReleaseMouseCapture();
-        if (!moved) Poke(); else { vx = Math.Max(-1400, Math.Min(1400, lastDx * 45)); vy = Math.Max(-1400, Math.Min(900, lastDy * 45)); }
+        if (!moved) { Poke(); return; }
+        y = Math.Max(Area.Top - Top_, Math.Min(Floor, y));
+        Place();
+        if (t - lastMove > .075) lastDx = lastDy = 0;
+        vx = Math.Max(-1400, Math.Min(1400, lastDx * 45));
+        vy = Math.Max(-1400, Math.Min(900, lastDy * 45));
     }
 
     ContextMenu Menu()
@@ -260,9 +332,22 @@ partial class Pet : Window
         if (air || (!dragging && vy < 0))
         {
             vy += 2600 * dt; x += vx * dt; y += vy * dt;
-            if (x < MinX || x > MaxX) vx = -vx * .5;
+            bool crossing = false;
+            if (x < MinX || x > MaxX)
+            {
+                double edge = x < MinX ? Area.Left - 1 : Area.Right + 1;
+                double mid = y + Top_ + petH / 2;
+                foreach (Rect other in displays)
+                {
+                    if (!other.Contains(edge, mid)) continue;
+                    crossing = true;
+                    if (other.Contains(x + Width / 2, mid)) Area = other;
+                    break;
+                }
+                if (!crossing) vx = -vx * .5;
+            }
             if (y >= Floor) { y = Floor; if (vy > 350) { land = 0; if (vy > 1000) Speak("Landing", 1.8); } vy = vy > 700 ? -vy * .28 : 0; vx *= .5; if (vy == 0) vx = 0; }
-            Place();
+            Place(crossing && y < Floor);
         }
         else if (!dragging && y > Floor) { y = Floor; Place(); }
 
@@ -336,6 +421,19 @@ partial class Pet : Window
         LoadPreferences(false);
         Run(4);
         var log = new List<string>(); thinkAt = 1e9; wander = false;
+        Rect primary = Area; double startX = x;
+        displays.Add(primary);
+        var left = new Rect(primary.Left - 1200, primary.Top - 720, 1200, 1920);
+        displays.Add(left);
+        dragging = true; grab = new Point(150, 125);
+        MoveDrag(new Point(left.Left + 350, left.Top + 350));
+        if (Area != left || x != left.Left + 200 || y != left.Top + 225) throw new Exception("Drag to left display failed");
+        dragging = false; vx = vy = 0; Run(4);
+        if (y != left.Bottom - Height) throw new Exception("Wrong landing display");
+        x = MaxX; y = primary.Top; vx = 1000; Run(.25);
+        if (Area != primary) throw new Exception("Throw across seam failed");
+        displays.Clear(); x = startX; Resize(230);
+        log.Add("multi-monitor drag, landing and throw: True");
         Run(1); Shot(d + "\\1_idle.png");
         foreach (string row in Characters)
         {

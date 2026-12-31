@@ -14,7 +14,7 @@ from PySide6.QtGui import (QActionGroup, QColor, QCursor, QFont, QFontMetricsF, 
                            QImage, QMouseEvent, QPainter, QPainterPath, QPen)
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
-VERSION = "1.2.0"  # keep the same as Version in RetardioPet.cs
+VERSION = "1.2.1"  # keep the same as Version in RetardioPet.cs
 LATEST = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest"
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 ASPECT, SIDE, TOP = 1, 50, 74
@@ -239,17 +239,25 @@ class Pet(QWidget):
     def resize_pet(self, h, first=False):
         mid = self.x_ + self.width() / 2
         if first:
-            areas = self.screens()
+            self.displays = self.screens()
             cursor = self.pointer(QPointF(QCursor.pos()))
-            self.screen_area = next((a for a in areas if a.contains(cursor)), areas[0])
+            self.screen_area = self.display_at(cursor)
         self.pet_h = h
         self.setFixedSize(round(self.pet_w + SIDE * 2), h + TOP)
         self.x_ = self.area.left() + 60 if first else mid - self.width() / 2
         self.y_ = self.floor; self.vx = self.vy = 0.0; self.walking = False; self.shaped = None
         self.place()
 
-    def place(self):
-        if not self.dragging:
+    def display_at(self, pos):
+        # Use the nearest work area even over a panel or a gap between displays.
+        def distance(a):
+            dx = max(0, a.left() - pos.x(), pos.x() - a.right())
+            dy = max(0, a.top() - pos.y(), pos.y() - a.bottom())
+            return dx * dx + dy * dy
+        return min(self.displays, key=distance)
+
+    def place(self, crossing=False):
+        if not self.dragging and not crossing:
             self.x_ = clamp(self.x_, self.min_x, self.max_x)
         self.move(round(self.x_), round(self.y_))
 
@@ -396,8 +404,8 @@ class Pet(QWidget):
         if e.button() == Qt.LeftButton:
             self.displays = self.screens()
             pos = self.pointer(e.globalPosition())
-            self.native_drag = self.hypr and QRectF(self.geometry()).contains(pos) and e.spontaneous()
-            self.grab_offset = pos - QPointF(self.pos()) if self.native_drag else e.position()
+            self.native_drag = self.hypr and e.spontaneous()
+            self.grab_offset = e.position()
             self.last_move = time.monotonic()
             self.grab_at = pos if self.native_drag else e.globalPosition()
             self.dragging, self.moved, self.walking = True, False, False
@@ -417,7 +425,7 @@ class Pet(QWidget):
         if not self.moved and abs(d.x()) + abs(d.y()) < 5:
             return
         self.moved, self.asleep, self.manual, self.grab_at = True, False, False, pos
-        self.screen_area = next((a for a in self.displays if a.contains(pos)), self.area)
+        self.screen_area = self.display_at(pos)
         self.x_, self.y_ = pos.x() - self.grab_offset.x(), pos.y() - self.grab_offset.y()
         now = time.monotonic()
         self.speed = math.hypot(d.x(), d.y()) / max(.004, now - self.last_move)
@@ -428,17 +436,17 @@ class Pet(QWidget):
     def mouseReleaseEvent(self, e):
         if e.button() != Qt.LeftButton or not self.dragging:
             return
-        if self.native_drag:
-            self.move_drag(self.pointer(self.grab_at))
+        # A quick release can arrive before the next animation tick or move event.
+        self.move_drag(self.pointer(e.globalPosition()) if self.native_drag else e.globalPosition())
         self.dragging = False
         if self.moved:
             self.perch = None
+            self.y_ = clamp(self.y_, self.area.top() - TOP, self.floor)
+            self.place()
             if LINUX and (time.monotonic() - self.last_move > .075 or self.speed < 950):
                 self.vx = self.vy = 0
-                self.y_ = clamp(self.y_, self.area.top() - TOP, self.floor)
                 self.perch = self.y_ + self.height()
                 self.a_wander.setChecked(False)
-                self.place()
                 return
             self.vx, self.vy = clamp(self.last_dx * 45, -1400, 1400), clamp(self.last_dy * 45, -1400, 900)
         else:
@@ -453,8 +461,19 @@ class Pet(QWidget):
         air = not self.dragging and self.y_ < fl - .5
         if air or (not self.dragging and self.vy < 0):
             self.vy += 2600 * dt; self.x_ += self.vx * dt; self.y_ += self.vy * dt
+            crossing = False
             if not self.min_x <= self.x_ <= self.max_x:
-                self.vx *= -.5
+                edge = self.area.left() - 1 if self.x_ < self.min_x else self.area.right() + 1
+                mid = self.y_ + TOP + self.pet_h / 2
+                for other in self.displays:
+                    if other.contains(edge, mid):
+                        crossing = True
+                        if other.contains(self.x_ + self.width() / 2, mid):
+                            self.screen_area = other
+                            fl = self.floor
+                        break
+                if not crossing:
+                    self.vx *= -.5
             if self.y_ >= fl:
                 self.y_ = fl
                 if self.vy > 350:
@@ -463,7 +482,7 @@ class Pet(QWidget):
                         self.prefs.speak("Landing", 1.8)
                 self.vy = -self.vy * .28 if self.vy > 700 else 0.0
                 self.vx = self.vx * .5 if self.vy else 0.0
-            self.place()
+            self.place(crossing and self.y_ < fl)
         elif not self.dragging and self.y_ > fl:
             self.y_ = fl; self.place()
         if self.update_to and not (self.told or self.asleep or self.dragging or self.bubble):
@@ -653,6 +672,22 @@ def selftest(app, shots):
         run(2)
         check("gentle drag stays placed", abs(pet.y_ - (y0 - 140)) < 2 and not pet.wander)
         pet.set_wander(True); pet.wander = False
+    # A taller display to the left, offset above the laptop.
+    mouse(QEvent.MouseButtonPress, body)
+    left = QRectF(real_area.left() - 1200, real_area.top() - 720, 1200, 1920)
+    pet.displays = [real_area, left]
+    dest = left.topLeft() + QPointF(350, 350)
+    pet.move_drag(dest)
+    check("drag across monitors", pet.area == left and pet.x_ == dest.x() - body.x())
+    pet.last_move -= .2
+    mouse(QEvent.MouseButtonRelease, body, Qt.NoButton)
+    pet.set_wander(True); pet.wander = False
+    pet.vx = pet.vy = 0; run(4)
+    check("lands on destination monitor", pet.y_ == left.bottom() - pet.height())
+    pet.x_, pet.y_, pet.vx = pet.max_x, real_area.top(), 1000
+    run(.25)
+    check("throw back across monitor seam", pet.area == real_area)
+    pet.displays = [real_area]; pet.screen_area = real_area
     pet.y_, pet.vx = pet.floor - 300, -9000; run(4); check("hard throw stays on screen", pet.min_x <= pet.x_ <= pet.max_x)
     pump(.3); check("window really is where he is", abs(pet.pos().x() - pet.x_) <= 1 and abs(pet.pos().y() - pet.y_) <= 1, str(pet.pos().toTuple()))
     pet.a_nap.trigger(); run(3); snap("4_sleep"); check("nap", pet.asleep and pet.face == "closed"); pet.a_nap.trigger(); run(2)
