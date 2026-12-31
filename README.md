@@ -6,7 +6,7 @@ A 3D desktop companion with four characters. **Classic #85** appears on the left
 
 This is a separate app from [Radbro Desktop Pet](https://github.com/dexedrne/radbro-desktop-pet). You can run one of each together. They have independent character, size, movement and sleep controls.
 
-[Windows setup](#windows-x64) · [Linux and macOS setup](#linux-and-macos) · [Hyprland tips](#wayland-and-hyprland) · [Release notes](RELEASE_NOTES.md)
+[Prices and watchlists](#prices-and-watchlists) · [Windows setup](#windows-x64) · [Linux and macOS setup](#linux-and-macos) · [Hyprland tips](#wayland-and-hyprland) · [Release notes](RELEASE_NOTES.md)
 
 ## Play with Retardio
 
@@ -24,6 +24,19 @@ This is a separate app from [Radbro Desktop Pet](https://github.com/dexedrne/rad
 | Close the app | Right-click → **Bye (quit)**. |
 
 On Windows and macOS, letting go drops Retardio to the bottom of the screen. On Linux, a gentle release leaves him where you put him.
+
+## Prices and watchlists
+
+Right-click the pet and open **Crypto**. Choose **BTC price**, **ETH price**, or **SOL price** for a USD quote now.
+
+- **Frequency** sets the time between bubbles. Choose 1, 5, 15, 30, or 60 minutes, or **Only when asked**. The default is 15 minutes. Each bubble covers one item, rotating through the three coins and your saved watches.
+- **Track wallet** accepts a public Ethereum, Solana, or Bitcoin mainnet address. The pet reports its native ETH, SOL, or confirmed BTC balance. Token holdings and total portfolio value are excluded.
+- **Track token** accepts an Ethereum contract or Solana mint address. The pet shows the USD price from the matching DEX Screener pool with the most reported liquidity.
+- **Watching** lists saved addresses in abbreviated form. Select one to **Check now** or **Remove** it. A new address is saved after its first successful lookup.
+
+Settings are local to each pet and computer. Prices and balances can appear on your screen. Choose **Only when asked** to stop automatic lookups. Never enter a private key or recovery phrase.
+
+[Coinbase](https://docs.cdp.coinbase.com/coinbase-app/track-apis/prices) supplies spot prices. Lookups send the public address to the relevant provider, [PublicNode](https://ethereum-rpc.publicnode.com/) for Ethereum, [Solana RPC](https://solana.com/docs/rpc/http/getbalance) for Solana, [Blockstream](https://github.com/Blockstream/esplora/blob/master/API.md) for Bitcoin, or [DEX Screener](https://docs.dexscreener.com/api/reference) for tokens. The pets never connect to a wallet or sign transactions.
 
 ## Run from source
 

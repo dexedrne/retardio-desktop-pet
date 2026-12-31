@@ -1,3 +1,9 @@
+# Retardio Desktop Pet 1.1.0
+
+Right-click **Crypto** to see the BTC, ETH, or SOL price in USD. Set **Frequency** to 1, 5, 15, 30, or 60 minutes or **Only when asked**. Automatic updates rotate through one item per bubble.
+
+Track a public wallet balance on Ethereum, Solana, or Bitcoin, or a token price on Ethereum or Solana. Each pet saves its watchlist locally. Public addresses go to the relevant data provider, and balances may appear on screen. Never enter a private key or seed phrase.
+
 # Retardio Desktop Pet 1.0.0
 
 Classic #85, Blue Tears #268, British Food #555 and Tuna #2214 share nine 3D animations. Right-click **Retardio** to switch characters or **Animations** to wave, dance or cheer.

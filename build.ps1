@@ -13,5 +13,5 @@ $res = Get-ChildItem "$here\models\*.rig" | ForEach-Object { "/resource:$($_.Ful
 $res += "/resource:$here\characters.txt,characters.txt"
 $res += "/resource:$here\quotes.txt,quotes.txt"
 $res += "/resource:$here\sprites\LICENSE,sprites.LICENSE"
-& "$fw\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ "/out:$here\RetardioPet.exe" "/lib:$fw\WPF" /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsBase.dll /r:System.Xaml.dll $res "$here\RetardioPet.cs"
+& "$fw\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ "/out:$here\RetardioPet.exe" "/lib:$fw\WPF" /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsBase.dll /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Numerics.dll $res "$here\Market.cs" "$here\RetardioPet.cs"
 exit $LASTEXITCODE

@@ -7,12 +7,13 @@ MAC, LINUX = sys.platform == "darwin", sys.platform.startswith("linux")
 if LINUX and os.environ.get("DISPLAY"):
     os.environ["QT_QPA_PLATFORM"] = "xcb"
 
+from market import Market
 from PySide6.QtCore import QEvent, QLockFile, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (QActionGroup, QColor, QCursor, QFont, QFontMetricsF, QGuiApplication,
                            QImage, QMouseEvent, QPainter, QPainterPath, QPen)
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
-VERSION = "1.0.0"  # keep the same as Version in RetardioPet.cs
+VERSION = "1.1.0"  # keep the same as Version in RetardioPet.cs
 LATEST = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest"
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 ASPECT, SIDE, TOP = 1, 50, 74
@@ -320,6 +321,7 @@ class Pet(QWidget):
         actions = m.addMenu("Animations")
         for clip, label in enumerate(("Wave", "Dance", "Cheer"), 2):
             actions.addAction(label).triggered.connect(lambda _, c=clip: self.perform(c))
+        self.market = Market(self, m)
         sizes = m.addMenu("Size"); g = QActionGroup(self)
         for name, h in SIZES.items():
             a = sizes.addAction(name); a.setCheckable(True); a.setChecked(name == "Medium"); g.addAction(a)
