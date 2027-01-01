@@ -260,8 +260,9 @@ API void drawRig(U *out,int clip,float dt,float turn,int blink){
     }
     elapsed+=dt;
     int procedural=clip>=CLIPS;
+    float hop=0;
     if(procedural){
-        dancePose(clip,elapsed);
+        hop=dancePose(clip,elapsed);
         turn*=.25f;
     }
     int count=procedural?1:rig[clip+2];
@@ -314,6 +315,9 @@ API void drawRig(U *out,int clip,float dt,float turn,int blink){
         if(mix==1) scale=low(scale,(N*.5f-5)/high(.01f,radius));
         bottom=-(N*.5f-4)/scale;
     }
+    // The normal projection anchors the lowest foot. Leave room for both
+    // feet to clear the floor without cropping tall hats on a jump.
+    if(hop>0) bottom-=low(hop,high(0,(N-10)/scale-(top-bottom)));
     for(U i=0;i<rig[0];i++){
         screen[i].x=N*.5f+screen[i].x*scale;
         screen[i].y=N-4-(screen[i].y-bottom)*scale;

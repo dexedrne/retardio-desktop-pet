@@ -1,6 +1,7 @@
 // Extra clips run on the same 24 joints as the baked animation tracks.
 // Local axes are X across the shoulders, -Y forward and Z up.
-enum { HOEDOWN=CLIPS, ROBOT, DISCO, BARN_SPIN, KICK, SWING, END_DANCES };
+enum { HOEDOWN=CLIPS, ROBOT, DISCO, BARN_SPIN, SHUFFLE, SWING,
+       FREEZE, ROLL, GLIDE, VICTORY, END_DANCES };
 
 // Smooth periodic oscillator, in turns. No libm dependency in the Windows DLL.
 static float wave(float phase){
@@ -56,7 +57,7 @@ static void stepFoot(int leg,float side,float dx,float dy,float lift,float dip){
     }
 }
 
-static void dancePose(int clip,float time){
+static float dancePose(int clip,float time){
     // Sixteen counts in eight seconds. The second half changes the accents.
     float beat=time*2, sway=wave(beat*.5f), bounce=.5f+.5f*wave(beat+.25f);
     float accent=wave(beat*.25f), change=wave(beat*.125f);
@@ -70,7 +71,26 @@ static void dancePose(int clip,float time){
         float spin=ease((bar-.48f)*2);
         twist=((int)beat/4%2)?-spin:spin; shift*=1-spin; lean*=.55f;
     }
-    if(clip==KICK){ dip=.065f+.12f*bounce; lean=-.04f*sway; }
+    float hop=0, lock=ease(.5f+2*accent)*2-1;
+    float pump=wave(beat), jump=high(0,-wave(beat*.5f+.25f));
+    if(clip==SHUFFLE){
+        shift=.12f*accent; dip=.05f+.095f*bounce;
+        twist=.07f*snap; lean=.026f*wave(beat*.5f+.12f);
+    }
+    if(clip==FREEZE){
+        shift=.125f*lock; lean=.060f*lock; twist=.04f*lock;
+        dip=.10f+.10f*(1-lock*lock)+.028f*bounce;
+    }
+    if(clip==ROLL){
+        shift=.11f*accent; lean=.038f*accent; twist=.045f*sway; dip=.08f+.085f*bounce;
+    }
+    if(clip==GLIDE){
+        twist=.19f*(1-2*reply); shift=.17f*change; lean=-.012f*sway; dip=.045f+.024f*bounce;
+    }
+    if(clip==VICTORY){
+        shift=.08f*accent; dip=.045f+.16f*high(0,wave(beat*.5f+.125f));
+        lean=.035f*accent; twist=.06f*sway; hop=.23f*jump;
+    }
     if(clip==SWING){ shift=-.14f*sway; lean=-.045f*sway; twist=.065f*wave(beat); }
     for(int j=0;j<24;j++){
         float *p=bent+12*j;
@@ -104,10 +124,45 @@ static void dancePose(int clip,float time){
             raise=.14f+.055f*side*change; curl=-.11f+.09f*accent;
             elbow=.05f*side*accent;
             break;
-        case KICK:
-            lift=.43f*up; forward=-.45f*up; out+=side*.23f*up;
-            raise=.025f+.11f*up; reach=.09f*side*sway;
-            curl=-.16f+.08f*side*sway;
+        case SHUFFLE: {
+            // Quick heel switches with a double shoulder hit on the return.
+            float cross=side*wave(beat*.5f+.25f);
+            lift=.13f*up; forward=.18f*cross;
+            out=side*(.055f-.115f*up)+shift;
+            reach=-.04f+.12f*side*sway;
+            raise=.06f+.07f*high(0,-side*snap)+reply*.055f*pump;
+            curl=-.18f+.045f*side*accent;
+            break;
+        }
+        case FREEZE: {
+            float point=.5f+.5f*side*lock;
+            out=side*.18f; lift=.075f*(1-point)*bounce;
+            raise=.172f*point+.155f*(1-point)+reply*.035f*point;
+            reach=-.015f-.055f*(1-point);
+            elbow=side*.354f*(1-point);
+            curl=-.055f*(1-point);
+            break;
+        }
+        case ROLL: {
+            // Stagger the forearms half a turn apart, then reverse the roll.
+            float wheel=side*wave(beat+.25f);
+            raise=-.038f+.065f*wheel;
+            reach=-.25f+.054f*side*pump*(1-2*reply);
+            elbow=-side*.205f; curl=-.075f+.05f*wheel;
+            lift=.09f*high(0,-side*accent); out+=side*.07f;
+            break;
+        }
+        case GLIDE:
+            forward=.245f*side*wave(beat*.5f+.25f);
+            lift=.09f*up; out=shift+side*.015f;
+            raise=.018f; reach=.12f*side*wave(beat*.5f+.25f);
+            curl=-.08f-.035f*up; elbow=.045f*side;
+            break;
+        case VICTORY:
+            out=side*(.06f+.16f*jump);
+            lift=(.14f+.09f*side*accent)*jump; forward=.23f*jump;
+            raise=.015f+.235f*ease(jump*1.7f)+reply*.04f*side*sway;
+            curl=-.17f*(1-jump); elbow=side*.045f*bounce;
             break;
         case SWING:
             out+=side*.10f; lift=.05f*high(0,-side*sway);
@@ -121,7 +176,6 @@ static void dancePose(int clip,float time){
         case ROBOT: reach-=reply*.16f*up; elbow*=1-2*reply; break;
         case DISCO: raise+=reply*.18f*(1-ease(.5f+side*accent)); break;
         case BARN_SPIN: raise+=reply*.12f*bounce; break;
-        case KICK: out+=reply*side*.22f*up; forward+=reply*.25f*up; break;
         case SWING: raise+=reply*.07f; curl-=reply*.12f*bounce; break;
         }
         stepFoot(i?5:1,side,out-shift,forward,lift,dip);
@@ -130,7 +184,9 @@ static void dancePose(int clip,float time){
         turnBones(arm,3,side*.14f,1.05f,4,8,reach);
         turnBones(arm,3,side*.14f,1.05f,0,8,side*raise);
     }
+    if(clip==FREEZE) turnBones(16,4,0,1.10f,4,8,-.045f*lock*lock);
     turnBones(16,4,0,1.10f,4,8,-.012f+.017f*wave(beat+.14f));
     turnBones(9,15,0,.86f,0,8,lean);
     turnBones(0,24,0,.80f,0,4,twist);
+    return hop;
 }

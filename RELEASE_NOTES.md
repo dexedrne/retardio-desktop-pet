@@ -1,5 +1,11 @@
 # Retardio Desktop Pet changes
 
+## 1.6.0 · Five new moves
+
+Right-click **Animations** for Hype Shuffle, Dab Freeze, Arm Roll, Moon Glide, and Victory Hop. Kick Rush has been removed. Music mode now cycles through ten routines before repeating.
+
+Rebuild the native renderer with the app. On Windows, keep the matching `model.dll` beside the executable.
+
 ## 1.5.0 · Six new dances
 
 Pick Hoedown, Robot, Disco Point, Barn Spin, Kick Rush or Side Swing under **Animations**. The original routine is still there as **Classic Dance**. Music mode shuffles through every new routine before repeating one. Grabs, waves and naps still take priority.

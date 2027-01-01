@@ -15,14 +15,14 @@ from PySide6.QtGui import (QActionGroup, QColor, QCursor, QFont, QFontMetricsF, 
                            QImage, QMouseEvent, QPainter, QPainterPath, QPen)
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
-VERSION = "1.5.0"  # keep the same as Version in RetardioPet.cs
+VERSION = "1.6.0"  # keep the same as Version in RetardioPet.cs
 LATEST = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest"
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 ASPECT, SIDE, TOP = 1, 50, 74
 SIZES = {"Small": 150, "Medium": 230, "Large": 340}
 with open(os.path.join(HERE, "characters.txt"), encoding="utf-8") as f:
     CHARACTERS = dict(line.strip().split(" ", 1) for line in f if line.strip())
-DANCES = ("Hoedown", "Robot", "Disco Point", "Barn Spin", "Kick Rush", "Side Swing")
+DANCES = ("Hoedown", "Robot", "Disco Point", "Barn Spin", "Hype Shuffle", "Side Swing", "Dab Freeze", "Arm Roll", "Moon Glide", "Victory Hop")
 MOVES = {2: "Wave", 3: "Classic Dance", 4: "Cheer", **dict(enumerate(DANCES, 9))}
 NAP_AFTER = 180  # seconds
 POKES = ["gm cousin", "fist bump", "nice!", "love u cousin", "we ride"]
@@ -712,7 +712,7 @@ def selftest(app, shots):
         seen.append(pet.clip)
         pet.next_dance = pet.t
         run(.05)
-    check("music cycles all six dances without repeating", sorted(seen) == list(range(9, 15))
+    check("music cycles all dances without repeating", sorted(seen) == list(range(9, 9 + len(DANCES)))
           and pet.clip != seen[-1] and not pet.walking)
     pet.perform(2); run(.2)
     check("manual wave overrides playback", pet.clip == 2)

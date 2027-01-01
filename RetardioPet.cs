@@ -24,7 +24,7 @@ partial class Pet : Window
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
 
-    public const string Version = "1.5.0";  // keep the same as VERSION in retardio_pet.py
+    public const string Version = "1.6.0";  // keep the same as VERSION in retardio_pet.py
     const string Latest = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest";
     const double Aspect = 1, Side = 50, Top_ = 74;
     [DllImport("model.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -199,8 +199,8 @@ partial class Pet : Window
         DrawModel(0);
     }
 
-    static readonly string[] Moves = { "Wave", "Classic Dance", "Cheer", "Hoedown", "Robot", "Disco Point", "Barn Spin", "Kick Rush", "Side Swing" };
-    static readonly int[] MoveClips = { 2, 3, 4, 9, 10, 11, 12, 13, 14 };
+    static readonly string[] Moves = { "Wave", "Classic Dance", "Cheer", "Hoedown", "Robot", "Disco Point", "Barn Spin", "Hype Shuffle", "Side Swing", "Dab Freeze", "Arm Roll", "Moon Glide", "Victory Hop" };
+    static readonly int[] MoveClips = { 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 };
     readonly List<int> playlist = new List<int>();
     int musicClip;
     double nextDance;
@@ -510,9 +510,9 @@ partial class Pet : Window
         Playback.Enabled = Playback.Playing = true;
         actionUntil = 0; walking = true; Run(.1);
         var seen = new HashSet<int>();
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < Moves.Length - 3; i++)
         {
-            if (IdleClip < 9 || IdleClip > 14 || walking || !seen.Add(IdleClip)) throw new Exception("Dance rotation failed");
+            if (IdleClip < 9 || IdleClip > MoveClips[MoveClips.Length - 1] || walking || !seen.Add(IdleClip)) throw new Exception("Dance rotation failed");
             int previous = IdleClip;
             nextDance = t; Run(.05);
             if (IdleClip == previous) throw new Exception("Repeated dance");
@@ -553,7 +553,7 @@ partial class Pet : Window
             Perform(move); Run(.28); Shot(d + "\\dance-" + move + ".png");
         }
         actionUntil = 0;
-        log.Add("six distinct music dances: True");
+        log.Add(seen.Count + " distinct music dances: True");
         Run(1); Shot(d + "\\1_idle.png");
         foreach (string row in Characters)
         {
