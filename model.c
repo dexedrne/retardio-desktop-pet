@@ -14,6 +14,9 @@ static Point screen[MAXV];
 static float depth[N*N], pose[STRIDE], startPose[STRIDE], elapsed, yaw;
 static int last=-1, eyes, yellow;
 static const U *rig;
+// Older rigs store spine and arms before legs. Normalize the joint order for
+// procedural motion while keeping the matching mesh and baked tracks paired.
+static int joint[24],track[24];
 static float low(float a,float b){return a<b?a:b;}
 static float high(float a,float b){return a>b?a:b;}
 static int bounded(int a,int max){return a<0?0:a>max?max:a;}
@@ -128,22 +131,12 @@ API void kickRig(float dx,float dy){
     }
 }
 
-// Rotate each chain around its posed joint, including the child transforms.
-// The half-angle tangent gives an orthonormal rotation without a math library.
+#include "dances.h"
+
+// Half-angle tangent for the damped ragdoll springs.
 static void swing(int bone,int count,float x,float z,float half,int axis){
-    float *p=bent+12*bone;
-    float u=p[axis]*x+p[axis+2]*z+p[axis+3];
-    float v=p[8]*x+p[10]*z+p[11];
     float c=(1-half*half)/(1+half*half),s=2*half/(1+half*half);
-    for(int j=0;j<count;j++,p+=12){
-        for(int k=0;k<4;k++){
-            float a=p[axis+k],b=p[8+k];
-            p[axis+k]=a*c-b*s;
-            p[8+k]=a*s+b*c;
-        }
-        p[axis+3]+=u-u*c+v*s;
-        p[11]+=v-u*s-v*c;
-    }
+    rotateBones(bone,count,x,z,axis,8,c,s);
 }
 
 static const float *ragdoll(float dt,int clip){
@@ -187,8 +180,23 @@ API int bindRig(const U *data, int bytes, int isYellow){
     }
     const U *verts=data+11;
     if((11+10*data[0]+data[1]+frames*STRIDE+1024*1024)*4!=(U)bytes) return 0;
-    for(U i=0;i<data[0];i++)
-        for(int j=0;j<4;j++) if(((const Vertex*)verts)[i].joint[j]>=24) return 0;
+    const Vertex *mesh=(const Vertex*)verts;
+    int head5=0,head17=0;
+    for(U i=0;i<data[0];i++){
+        for(int j=0;j<4;j++){
+            int id=mesh[i].joint[j];
+            if(id>=24) return 0;
+            if(mesh[i].z>1.16f && mesh[i].w[j]>.5f){
+                head5+=id==5;
+                head17+=id==17;
+            }
+        }
+    }
+    static const int legacy[24]={0,9,10,11,16,17,18,19,12,13,14,15,20,21,22,23,1,2,3,4,5,6,7,8};
+    for(int i=0;i<24;i++){
+        joint[i]=head5>head17?legacy[i]:i;
+        track[joint[i]]=i;
+    }
     for(U i=0;i<data[1];i++) if(verts[10*data[0]+i]>=data[0]) return 0;
 #ifdef RETARDIO_GL
     refresh=1;
@@ -236,13 +244,13 @@ static void triangle(U *out,const U *tex,const Vertex *v,U a,U b,U c){
 
 API void drawRig(U *out,int clip,float dt,float turn,int blink){
     eyes=blink;
-    if(!rig || clip<0 || clip>=CLIPS) return;
+    if(!rig || clip<0 || clip>=END_DANCES) return;
     const Vertex *v=(const Vertex*)(rig+11);
     const U *idx=(const U*)(v+rig[0]);
     const float *frames=(const float*)(idx+rig[1]);
     int offset=0,total=0;
     for(int i=0;i<CLIPS;i++){
-        if(i<clip) offset+=rig[i+2];
+        if(clip<CLIPS && i<clip) offset+=rig[i+2];
         total+=rig[i+2];
     }
     const U *tex=(const U*)(frames+STRIDE*total);
@@ -251,14 +259,20 @@ API void drawRig(U *out,int clip,float dt,float turn,int blink){
         elapsed=last<0?.18f:0; last=clip;
     }
     elapsed+=dt;
-    int count=rig[clip+2];
+    int procedural=clip>=CLIPS;
+    if(procedural){
+        dancePose(clip,elapsed);
+        turn*=.25f;
+    }
+    int count=procedural?1:rig[clip+2];
     float frame=clip==IDLE && blink>=3 ? 85 : elapsed*(clip==IDLE?12:24);
     if(blink>=3) eyes=blink==3 ? 2 : 0;  // 4 keeps painted glasses and fixed expressions intact.
     int f=(int)frame%count;
     const float *m=frames+(offset+f)*STRIDE,*next=frames+(offset+(f+1)%count)*STRIDE;
     float blend=low(1,elapsed/.18f);
     for(int i=0;i<STRIDE;i++){
-        float target=m[i]+(next[i]-m[i])*(frame-(int)frame);
+        int k=track[i/12]*12+i%12;
+        float target=procedural?bent[i]:m[k]+(next[k]-m[k])*(frame-(int)frame);
         pose[i]=startPose[i]+blend*(target-startPose[i]);
     }
     const float *bones=ragdoll(dt,clip);
@@ -270,7 +284,7 @@ API void drawRig(U *out,int clip,float dt,float turn,int blink){
         float x=0,y=0,z=0;
         for(int j=0;j<4;j++){
             float w=v[i].w[j]; if(!w) continue;
-            const float *b=bones+12*v[i].joint[j];
+            const float *b=bones+12*joint[v[i].joint[j]];
             float X=v[i].x,Y=v[i].y,Z=v[i].z;
             x+=w*(b[0]*X+b[1]*Y+b[2]*Z+b[3]);
             y+=w*(b[4]*X+b[5]*Y+b[6]*Z+b[7]);

@@ -1,13 +1,13 @@
 <h1 align="center">Retardio Desktop Pet</h1>
 
-<p align="center"><strong>Four characters · Nine animations each · Windows, Linux &amp; macOS</strong></p>
+<p align="center"><strong>Four characters · 15 animations each · Windows, Linux &amp; macOS</strong></p>
 
 <p align="center">
   <a href="#windows-x64">Windows setup</a> ·
   <a href="#linux-and-macos">Linux &amp; macOS setup</a> ·
   <a href="#controls">Controls</a> ·
   <a href="#prices-and-watchlists">Wallets &amp; prices</a> ·
-  <a href="RELEASE_NOTES.md">What's new in 1.4.0</a>
+  <a href="RELEASE_NOTES.md">What's new in 1.5.0</a>
 </p>
 
 <p align="center"><img src="docs/crew.gif" width="800" alt="Four animated 3D Retardios waving, dancing and cheering"></p>
@@ -28,7 +28,7 @@ Classic #85  ·  Blue Tears #268  ·  British Food #555  ·  Tuna #2214
 | Move between monitors | Hold the left mouse button and drag across a shared edge. Pause before letting go. |
 | Throw him | Shake him to swing his limbs, then flick and release. Fast throws send him tumbling across monitors. Hard impacts knock stars loose. Catch him midair to throw him again. |
 | Park him on Linux | Release gently to leave him in place. Right-click → **Wander around** to resume walking. |
-| Pick a move | Right-click → **Animations** → **Wave**, **Dance**, or **Cheer**. |
+| Pick a move | Right-click → **Animations** → **Wave**, **Cheer**, **Classic Dance**, or one of the [six new routines](#dance-to-music). |
 | Make room | Right-click → **Size** to resize him or turn off **Always on top**. |
 | Take a break | Right-click → **Take a nap**. Click to wake him or choose **Bye (quit)** to close the app. |
 
@@ -49,7 +49,11 @@ Give **Idle**, **Click**, **Landing**, **Startup**, and **Wake** their own lines
 
 ### Dance to music
 
-Play a song and give him a few seconds. He dances in place, even when parked. Pause playback and he settles down. You can still grab him, ask him to wave, or put him to sleep.
+![Hoedown, Robot, Disco Point, Barn Spin, Kick Rush and Side Swing](docs/dances.gif)
+
+Right-click → **Animations** to try a move. **Hoedown**, **Robot**, **Disco Point**, and **Barn Spin** take inspiration from Shuck County’s dance floor. **Kick Rush** and **Side Swing** add high kicks and big arm sweeps.
+
+Play a song and give him a few seconds. He shuffles through all six routines, eight seconds each, even when parked. Pause playback and he settles down. You can still grab him, ask him to wave, or put him to sleep.
 
 Right-click → **Phrases & behavior** → **Dance to music**. This is separate from **Auto dances**, which controls random moves. If you previously disabled random dances, turn music mode on here.
 
@@ -137,7 +141,7 @@ Run `hyprctl reload` to apply it.
 
 ## Under the hood
 
-All four characters use [rigged 3D models](models/README.md) with nine animations each. The [renderer](model.c) blends between poses as Retardio moves. The [Windows app](RetardioPet.cs) and [Linux and macOS app](retardio_pet.py) share the same models.
+All four characters use [rigged 3D models](models/README.md) with nine baked animations and six [procedural dances](dances.h) each. The [renderer](model.c) blends between poses as Retardio moves. The [Windows app](RetardioPet.cs) and [Linux and macOS app](retardio_pet.py) share the same models.
 
 ## Credits
 

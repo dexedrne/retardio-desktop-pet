@@ -24,7 +24,7 @@ partial class Pet : Window
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
 
-    public const string Version = "1.4.0";  // keep the same as VERSION in retardio_pet.py
+    public const string Version = "1.5.0";  // keep the same as VERSION in retardio_pet.py
     const string Latest = "https://github.com/dexedrne/retardio-desktop-pet/releases/latest";
     const double Aspect = 1, Side = 50, Top_ = 74;
     [DllImport("model.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -199,16 +199,44 @@ partial class Pet : Window
         DrawModel(0);
     }
 
+    static readonly string[] Moves = { "Wave", "Classic Dance", "Cheer", "Hoedown", "Robot", "Disco Point", "Barn Spin", "Kick Rush", "Side Swing" };
+    static readonly int[] MoveClips = { 2, 3, 4, 9, 10, 11, 12, 13, 14 };
+    readonly List<int> playlist = new List<int>();
+    int musicClip;
+    double nextDance;
+
+    void DanceToMusic()
+    {
+        walking = false;
+        if (t < actionUntil || dragging || asleep || y < Floor - .5 || land < 1.6)
+        {
+            nextDance = 0;
+            return;
+        }
+        if (t < nextDance) return;
+        if (playlist.Count == 0)
+        {
+            for (int i = 3; i < MoveClips.Length; i++) playlist.Add(MoveClips[i]);
+            // Keep the last move out of the next opening draw.
+            if (playlist.Remove(musicClip)) playlist.Add(musicClip);
+        }
+        int count = playlist.Count - (playlist[playlist.Count - 1] == musicClip ? 1 : 0);
+        int pick = rnd.Next(count);
+        musicClip = playlist[pick];
+        playlist.RemoveAt(pick);
+        nextDance = t + 8;
+    }
+
     void Perform(int clip)
     {
         walking = manualSleep = asleep = false; land = 9;
         action = clip;
-        actionUntil = t + (clip == 2 ? 5.3 : clip == 3 ? 7.95 : 9.3);
+        actionUntil = t + (clip == 2 ? 5.3 : clip == 3 ? 7.95 : clip == 4 ? 9.3 : 8);
         thinkAt = Math.Max(thinkAt, actionUntil + 1);
     }
 
     bool Music { get { return Playback.Enabled && Playback.Playing; } }
-    int IdleClip { get { return t < actionUntil ? action : Music ? 3 : 0; } }
+    int IdleClip { get { return t < actionUntil ? action : Music ? musicClip : 0; } }
 
     void DrawModel(int blink)
     {
@@ -353,9 +381,9 @@ partial class Pet : Window
         }
         m.Items.Add(bro);
         var actions = new MenuItem { Header = "Animations" };
-        foreach (var label in new[] { "Wave", "Dance", "Cheer" })
+        foreach (var label in Moves)
         {
-            int clip = 2 + actions.Items.Count;
+            int clip = MoveClips[actions.Items.Count];
             var item = new MenuItem { Header = label };
             item.Click += delegate { Perform(clip); };
             actions.Items.Add(item);
@@ -409,12 +437,13 @@ partial class Pet : Window
 
         if (update != null && !told && !asleep && !dragging && bubble.Visibility != Visibility.Visible)
         { told = true; Say("a new version of me is out! right-click me", 12); thinkAt = t + 14; walking = false; }
-        if (Music) walking = false;
-        else if (!asleep && !dragging && !air && t > thinkAt)
+        if (Music) DanceToMusic();
+        else nextDance = 0;
+        if (!Music && !asleep && !dragging && !air && t > thinkAt)
         {
             thinkAt = t + 5 + rnd.NextDouble() * 9; double r = rnd.NextDouble();
             if (wander && r < .55) { targetX = Math.Max(MinX + Side, Math.Min(MaxX - Side, x + (rnd.NextDouble() - .5) * 900)); running = Math.Abs(targetX - x) > 300; walking = Math.Abs(targetX - x) > 40; }
-            else if (wander && enabled["Auto dances"] && r > .83) Perform(rnd.Next(3, 5));
+            else if (wander && enabled["Auto dances"] && r > .83) Perform(MoveClips[rnd.Next(1, MoveClips.Length)]);
             else if (r < .72) Chat();
         }
         double hop = 0, tilt = Math.Sin(t * 1.1) * 1.3, sq = Math.Sin(t * 2.4) * .009;
@@ -480,7 +509,14 @@ partial class Pet : Window
         var log = new List<string>(); thinkAt = 1e9; wander = false;
         Playback.Enabled = Playback.Playing = true;
         actionUntil = 0; walking = true; Run(.1);
-        if (IdleClip != 3 || walking) throw new Exception("Music dance failed");
+        var seen = new HashSet<int>();
+        for (int i = 0; i < 6; i++)
+        {
+            if (IdleClip < 9 || IdleClip > 14 || walking || !seen.Add(IdleClip)) throw new Exception("Dance rotation failed");
+            int previous = IdleClip;
+            nextDance = t; Run(.05);
+            if (IdleClip == previous) throw new Exception("Repeated dance");
+        }
         Perform(2);
         if (IdleClip != 2) throw new Exception("Wave must override music");
         actionUntil = 0;
@@ -512,6 +548,12 @@ partial class Pet : Window
         log.Add("floor flick, wall, ceiling and recovery: True");
         x = startX; Resize(230);
         log.Add("multi-monitor drag, landing and throw: True");
+        foreach (int move in seen)
+        {
+            Perform(move); Run(.28); Shot(d + "\\dance-" + move + ".png");
+        }
+        actionUntil = 0;
+        log.Add("six distinct music dances: True");
         Run(1); Shot(d + "\\1_idle.png");
         foreach (string row in Characters)
         {

@@ -1,5 +1,11 @@
 # Retardio Desktop Pet changes
 
+## 1.5.0 · Six new dances
+
+Pick Hoedown, Robot, Disco Point, Barn Spin, Kick Rush or Side Swing under **Animations**. The original routine is still there as **Classic Dance**. Music mode shuffles through every new routine before repeating one. Grabs, waves and naps still take priority.
+
+Rebuild the renderer alongside the app. Keep `dances.h` next to `model.c` when building.
+
 ## 1.4.0 · Ragdoll throws
 
 Shake him, fling him off the floor or bank a shot off the ceiling. His arms and legs swing with the impact as he tumbles and bounces. Grab him midair for another throw, or pause before releasing for a gentle drop.

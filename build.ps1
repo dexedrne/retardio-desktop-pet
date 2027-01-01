@@ -3,7 +3,7 @@ $here = $PSScriptRoot
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 if (!$PrebuiltRenderer) {
     $ErrorActionPreference = 'Stop'
-    & clang -O3 -ffreestanding -fno-stack-protector -c "$here\model.c" -o "$here\model.obj"
+    & clang -O3 -fno-math-errno -ffreestanding -fno-stack-protector -c "$here\model.c" -o "$here\model.obj"
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     & lld-link /dll /noentry /nodefaultlib "/out:$here\model.dll" "$here\model.obj"
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
